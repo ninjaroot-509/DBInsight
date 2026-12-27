@@ -1,0 +1,63 @@
+import getpass
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import psycopg
+
+from dbinsight import report
+
+
+class LocalPostgresReportTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        bindir = subprocess.check_output(["pg_config", "--bindir"], text=True).strip()
+        cls.pg_ctl = str(Path(bindir) / "pg_ctl")
+        cls.directory = tempfile.TemporaryDirectory(prefix=".dbinsight-test-", dir=".")
+        cls.root = Path(cls.directory.name).resolve()
+        cls.data = cls.root / "data"
+        cls.socket_directory = tempfile.TemporaryDirectory(prefix="dbi-", dir="/tmp")
+        cls.addClassCleanup(cls.socket_directory.cleanup)
+        cls.addClassCleanup(cls.directory.cleanup)
+        cls.socket_dir = Path(cls.socket_directory.name)
+        cls.user = getpass.getuser()
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            cls.port = sock.getsockname()[1]
+        subprocess.run([str(Path(bindir) / "initdb"), "-D", str(cls.data), "-A", "trust", "-U", cls.user],
+                       check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([cls.pg_ctl, "-D", str(cls.data), "-l", str(cls.root / "postgres.log"),
+                        "-o", f"-F -k {cls.socket_dir} -p {cls.port} -c listen_addresses=''", "-w", "start"],
+                       check=True, stdout=subprocess.DEVNULL)
+        cls.addClassCleanup(subprocess.run, [cls.pg_ctl, "-D", str(cls.data), "-m", "immediate", "-w", "stop"],
+                            check=True, stdout=subprocess.DEVNULL)
+
+    def test_report_matches_catalog_without_sensitive_values(self):
+        connection_args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**connection_args) as conn:
+            conn.execute("CREATE TABLE synthetic (secret text)")
+            conn.execute("INSERT INTO synthetic VALUES (%s)", ("private-example-value",))
+            expected = conn.execute("SELECT count(*), sum(pg_total_relation_size(relid)) FROM pg_stat_user_tables").fetchone()
+        result = report(str(self.socket_dir), self.port, "postgres", self.user)
+        self.assertEqual(result["user_tables"], expected[0])
+        self.assertEqual(result["total_relation_bytes"], expected[1])
+        self.assertNotIn("private-example-value", json.dumps(result))
+        self.assertNotIn("INSERT", json.dumps(result))
+
+    def test_rejects_non_absolute_socket(self):
+        with self.assertRaises(ValueError):
+            report("localhost", self.port, "postgres", self.user)
+
+    def test_rejects_connection_overrides(self):
+        with self.assertRaises(ValueError):
+            report(str(self.socket_dir), self.port, "host=example.com dbname=x", self.user)
+        with self.assertRaises(ValueError):
+            report(str(self.socket_dir) + ",example.com", self.port, "postgres", self.user)
+        with patch.dict(os.environ, {"PGHOSTADDR": "127.0.0.1"}):
+            with self.assertRaises(ValueError):
+                report(str(self.socket_dir), self.port, "postgres", self.user)
