@@ -15,3 +15,23 @@ Critère de validation du MVP — Comparer un rapport aux statistiques locales e
 uv run --isolated --no-project --python 3.12 python -m unittest test_setup.py
 
 Ce contrôle vérifie uniquement les prérequis et la documentation. Lors du premier développement, verrouiller les dépendances et ajouter le test fonctionnel décrit ci-dessus.
+
+## Rapport local
+
+Le premier rapport contient uniquement des agrégats sur les tables utilisateur : nombre de tables, taille totale (tables et index) et compteurs de scans. Il ne lit ni le contenu des tables ni le texte des requêtes. Les compteurs PostgreSQL sont cumulatifs et peuvent être mis à jour avec un délai ; ils ne constituent pas des recommandations. La taille inclut les objets associés et peut évoluer pendant la collecte.
+
+Avec Python 3.12, uv et un serveur PostgreSQL **local de test**, installer les dépendances verrouillées puis lancer :
+
+```sh
+uv sync --locked
+uv run --locked dbinsight --socket-dir /chemin/absolu/vers/socket --port 5432 --database postgres --user utilisateur
+```
+
+La connexion utilise uniquement un socket Unix local et une transaction en lecture seule. Utiliser un compte disposant des droits de lecture nécessaires ; ne pas utiliser de données sensibles pour les essais. Aucun diagnostic de requêtes lentes ni plan EXPLAIN n'est encore fourni.
+
+Pour exécuter aussi le test fonctionnel, PostgreSQL (y compris `pg_config`, `initdb` et `pg_ctl`) doit être installé :
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python -m unittest discover -s tests -v
+PYTHONDONTWRITEBYTECODE=1 uv run --locked python -m unittest test_setup.py
+```
