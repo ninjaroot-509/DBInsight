@@ -34,7 +34,7 @@ class LocalPostgresReportTest(unittest.TestCase):
         subprocess.run([str(Path(bindir) / "initdb"), "-D", str(cls.data), "-A", "trust", "-U", cls.user],
                        check=True, stdout=subprocess.DEVNULL)
         subprocess.run([cls.pg_ctl, "-D", str(cls.data), "-l", str(cls.root / "postgres.log"),
-                        "-o", f"-F -k {cls.socket_dir} -p {cls.port} -c listen_addresses=''", "-w", "start"],
+                        "-o", f"-F -k {cls.socket_dir} -p {cls.port} -c listen_addresses='' -c shared_preload_libraries=pg_stat_statements", "-w", "start"],
                        check=True, stdout=subprocess.DEVNULL)
         cls.addClassCleanup(subprocess.run, [cls.pg_ctl, "-D", str(cls.data), "-m", "immediate", "-w", "stop"],
                             check=True, stdout=subprocess.DEVNULL)
@@ -54,6 +54,20 @@ class LocalPostgresReportTest(unittest.TestCase):
     def test_rejects_non_absolute_socket(self):
         with self.assertRaises(ValueError):
             report("localhost", self.port, "postgres", self.user)
+
+    def test_slow_query_aggregate_and_unavailable_extension(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        self.assertIsNone(report(str(self.socket_dir), self.port, "postgres", self.user)["slow_query_groups_mean_1s"])
+        with psycopg.connect(**args, autocommit=True) as conn:
+            conn.execute("CREATE EXTENSION pg_stat_statements")
+            try:
+                conn.execute("SELECT pg_sleep(1.1), 'private-slow-query-example'")
+                result = report(str(self.socket_dir), self.port, "postgres", self.user)
+                self.assertGreaterEqual(result["slow_query_groups_mean_1s"], 1)
+                self.assertNotIn("private-slow-query-example", json.dumps(result))
+                self.assertNotIn("pg_sleep", json.dumps(result))
+            finally:
+                conn.execute("DROP EXTENSION pg_stat_statements")
 
     def test_reports_visible_transaction_age_without_query_text(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)

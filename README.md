@@ -28,6 +28,8 @@ Les champs `user_indexes` et `total_index_bytes` indiquent le nombre et la taill
 
 `visible_open_transactions` compte les transactions ouvertes des connexions clientes de la base courante, à l'exclusion du rapport. `oldest_visible_transaction_seconds` donne l'âge en secondes de la plus ancienne, ou `null` si aucune n'est visible. La visibilité de `xact_start` dépend des droits PostgreSQL : sans les privilèges nécessaires, ces mesures peuvent omettre les sessions d'autres utilisateurs. Elles ne contiennent ni requête ni identité de session et ne constituent pas une recommandation.
 
+`slow_query_groups_mean_1s` compte les groupes de requêtes de la base courante dont le temps moyen d'exécution atteint une seconde, selon `pg_stat_statements`. C'est un cumul depuis la dernière réinitialisation des statistiques, pas un nombre d'exécutions lentes individuelles. Le champ vaut `null` si l'extension n'est pas installée ou préchargée. Le rapport ne demande pas le texte des requêtes et ne renvoie que le nombre agrégé.
+
 Avec Python 3.12, uv et un serveur PostgreSQL **local de test**, installer les dépendances verrouillées puis lancer :
 
 ```sh
@@ -35,7 +37,7 @@ uv sync --locked
 uv run --locked dbinsight --socket-dir /chemin/absolu/vers/socket --port 5432 --database postgres --user utilisateur
 ```
 
-La connexion utilise uniquement un socket Unix local et une transaction en lecture seule. Utiliser un compte disposant des droits de lecture nécessaires ; ne pas utiliser de données sensibles pour les essais. Aucun diagnostic de requêtes lentes ni plan EXPLAIN n'est encore fourni.
+La connexion utilise uniquement un socket Unix local et une transaction en lecture seule. Utiliser un compte disposant des droits de lecture nécessaires ; ne pas utiliser de données sensibles pour les essais. Aucun plan EXPLAIN n'est fourni.
 
 Pour exécuter aussi le test fonctionnel, PostgreSQL (y compris `pg_config`, `initdb` et `pg_ctl`) doit être installé :
 
