@@ -25,8 +25,15 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
                 FROM pg_stat_user_tables
             """)
             tables, size_bytes, sequential_scans, index_scans = cursor.fetchone()
+            cursor.execute("""
+                SELECT count(*) FROM pg_stat_activity
+                WHERE datid = (SELECT oid FROM pg_database WHERE datname = current_database())
+                  AND backend_type = 'client backend'
+            """)
+            connections = cursor.fetchone()[0]
     return {"user_tables": tables, "total_relation_bytes": int(size_bytes),
-            "sequential_scans": int(sequential_scans), "index_scans": int(index_scans)}
+            "sequential_scans": int(sequential_scans), "index_scans": int(index_scans),
+            "client_connections": connections}
 
 
 def main() -> None:
