@@ -1,0 +1,42 @@
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from dbinsight import compare_reports
+
+
+class CompareReportsTest(unittest.TestCase):
+    def test_changes_resets_missing_and_privacy(self):
+        before = {"sequential_scans": 50, "index_scans": 2, "user_tables": 5,
+                  "secret": "private-before", "client_connections": None}
+        after = {"sequential_scans": 3, "index_scans": 8, "user_tables": 4,
+                 "secret": "private-after", "client_connections": 2}
+        result = compare_reports(before, after)
+        self.assertEqual(result["sequential_scans"], {"status": "reset_or_changed", "change": None})
+        self.assertEqual(result["index_scans"], {"status": "ok", "change": 6})
+        self.assertEqual(result["user_tables"], {"status": "ok", "change": -1})
+        self.assertEqual(result["client_connections"], {"status": "missing", "change": None})
+        self.assertNotIn("private-", json.dumps(result))
+
+    def test_invalid_values_fail(self):
+        for value in (True, "secret-value", -1, float("nan")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                compare_reports({"index_scans": value}, {})
+        with self.assertRaises(ValueError):
+            compare_reports({"user_tables": 10**1000}, {"user_tables": 1.0})
+
+    def test_cli_compares_files_and_hides_input_on_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            before, after = Path(directory) / "before.json", Path(directory) / "after.json"
+            before.write_text(json.dumps({"index_scans": 1, "query": "secret-query"}))
+            after.write_text(json.dumps({"index_scans": 3, "query": "secret-query"}))
+            result = subprocess.run(["dbinsight-compare", str(before), str(after)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["index_scans"]["change"], 2)
+            self.assertNotIn("secret-query", result.stdout + result.stderr)
+            after.write_text('{"secret-invalid":')
+            result = subprocess.run(["dbinsight-compare", str(before), str(after)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn("secret-invalid", result.stdout + result.stderr)
