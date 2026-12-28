@@ -9,6 +9,56 @@ import psycopg
 from psycopg import sql
 
 
+REPORT_COUNTERS = ("sequential_scans", "index_scans")
+REPORT_GAUGES = ("user_tables", "total_relation_bytes", "client_connections",
+                 "granted_database_locks", "waiting_database_locks", "user_indexes",
+                 "total_index_bytes", "visible_open_transactions",
+                 "oldest_visible_transaction_seconds", "slow_query_groups_mean_1s")
+
+
+def compare_reports(before: object, after: object) -> dict:
+    """Compare known aggregate fields without copying other report content."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        raise ValueError("invalid report")
+    result = {}
+    for key in REPORT_COUNTERS + REPORT_GAUGES:
+        previous, current = before.get(key), after.get(key)
+        for value in (previous, current):
+            if value is not None and (type(value) not in (int, float) or value < 0
+                                      or (type(value) is float and not math.isfinite(value))):
+                raise ValueError("invalid report")
+        if previous is None or current is None:
+            result[key] = {"status": "missing", "change": None}
+        elif key in REPORT_COUNTERS and current < previous:
+            result[key] = {"status": "reset_or_changed", "change": None}
+        else:
+            try:
+                change = current - previous
+            except OverflowError:
+                raise ValueError("invalid report") from None
+            result[key] = {"status": "ok", "change": change}
+    return result
+
+
+def compare_main() -> None:
+    parser = argparse.ArgumentParser(description="Compare two existing aggregate report JSON files offline.")
+    parser.add_argument("before")
+    parser.add_argument("after")
+    args = parser.parse_args()
+    try:
+        documents = []
+        for path in (args.before, args.after):
+            with open(path, "rb") as source:
+                data = source.read(5_000_001)
+            if len(data) > 5_000_000:
+                raise ValueError("invalid report")
+            documents.append(json.loads(data))
+        result = compare_reports(*documents)
+    except (OSError, UnicodeError, ValueError, RecursionError):
+        parser.exit(2, "Unable to read valid report JSON files.\n")
+    print(json.dumps(result, indent=2))
+
+
 def summarize_plan(document: object) -> dict:
     """Summarize an existing EXPLAIN JSON document without returning plan text."""
     if not isinstance(document, list) or len(document) != 1 or not isinstance(document[0], dict):
