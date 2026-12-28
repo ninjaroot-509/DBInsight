@@ -26,6 +26,8 @@ Les champs `granted_database_locks` et `waiting_database_locks` comptent les ver
 
 Les champs `user_indexes` et `total_index_bytes` indiquent le nombre et la taille totale des index des tables utilisateur. Cette taille est déjà incluse dans `total_relation_bytes` : il ne faut pas additionner les deux. Les tailles peuvent évoluer pendant la collecte.
 
+`visible_open_transactions` compte les transactions ouvertes des connexions clientes de la base courante, à l'exclusion du rapport. `oldest_visible_transaction_seconds` donne l'âge en secondes de la plus ancienne, ou `null` si aucune n'est visible. La visibilité de `xact_start` dépend des droits PostgreSQL : sans les privilèges nécessaires, ces mesures peuvent omettre les sessions d'autres utilisateurs. Elles ne contiennent ni requête ni identité de session et ne constituent pas une recommandation.
+
 Avec Python 3.12, uv et un serveur PostgreSQL **local de test**, installer les dépendances verrouillées puis lancer :
 
 ```sh
