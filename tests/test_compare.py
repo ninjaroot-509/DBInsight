@@ -15,7 +15,7 @@ class CompareReportsTest(unittest.TestCase):
                  "secret": "private-after", "client_connections": 2}
         result = compare_reports(before, after)
         self.assertEqual(result["sequential_scans"], {"status": "reset_or_changed", "change": None})
-        self.assertEqual(result["index_scans"], {"status": "ok", "change": 6})
+        self.assertEqual(result["index_scans"], {"status": "continuity_unverified", "change": 6})
         self.assertEqual(result["user_tables"], {"status": "ok", "change": -1})
         self.assertEqual(result["client_connections"], {"status": "missing", "change": None})
         self.assertNotIn("private-", json.dumps(result))
@@ -26,6 +26,17 @@ class CompareReportsTest(unittest.TestCase):
                 compare_reports({"index_scans": value}, {})
         with self.assertRaises(ValueError):
             compare_reports({"user_tables": 10**1000}, {"user_tables": 1.0})
+
+    def test_reset_marker_changed_even_when_counter_grows(self):
+        before = {"index_scans": 10, "stats_reset": "2026-01-01T00:00:00+00:00"}
+        after = {"index_scans": 20, "stats_reset": "2026-01-02T00:00:00+00:00"}
+        self.assertEqual(compare_reports(before, after)["index_scans"],
+                         {"status": "reset_or_changed", "change": None})
+        after["stats_reset"] = "2025-12-31T19:00:00-05:00"
+        self.assertEqual(compare_reports(before, after)["index_scans"]["status"], "continuity_unverified")
+        after["stats_reset"] = "private-invalid"
+        with self.assertRaises(ValueError):
+            compare_reports(before, after)
 
     def test_cli_compares_files_and_hides_input_on_error(self):
         with tempfile.TemporaryDirectory() as directory:

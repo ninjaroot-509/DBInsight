@@ -55,6 +55,15 @@ class LocalPostgresReportTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             report("localhost", self.port, "postgres", self.user)
 
+    def test_reports_database_statistics_reset_time(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args, autocommit=True) as conn:
+            conn.execute("SELECT pg_stat_reset()")
+            expected = conn.execute("SELECT stats_reset FROM pg_stat_database WHERE datname = current_database()").fetchone()[0]
+        self.assertIsNotNone(expected)
+        result = report(str(self.socket_dir), self.port, "postgres", self.user)
+        self.assertEqual(result["stats_reset"], expected.isoformat())
+
     def test_slow_query_aggregate_and_unavailable_extension(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         self.assertIsNone(report(str(self.socket_dir), self.port, "postgres", self.user)["slow_query_groups_mean_1s"])
