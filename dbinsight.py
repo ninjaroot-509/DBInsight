@@ -1,11 +1,57 @@
 """Generate an aggregate report from a local PostgreSQL server."""
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 
 import psycopg
 from psycopg import sql
+
+
+def summarize_plan(document: object) -> dict:
+    """Summarize an existing EXPLAIN JSON document without returning plan text."""
+    if not isinstance(document, list) or len(document) != 1 or not isinstance(document[0], dict):
+        raise ValueError("invalid EXPLAIN JSON")
+    root = document[0].get("Plan")
+    if not isinstance(root, dict):
+        raise ValueError("invalid EXPLAIN JSON")
+    stack = [(root, 1)]
+    nodes = 0
+    depth = 0
+    while stack:
+        node, level = stack.pop()
+        if not isinstance(node, dict) or level > 100 or nodes >= 10000:
+            raise ValueError("invalid EXPLAIN JSON")
+        nodes += 1
+        depth = max(depth, level)
+        children = node.get("Plans", [])
+        if not isinstance(children, list):
+            raise ValueError("invalid EXPLAIN JSON")
+        stack.extend((child, level + 1) for child in children)
+    metrics = {}
+    for key, label in (("Total Cost", "estimated_total_cost"), ("Plan Rows", "estimated_rows")):
+        value = root.get(key)
+        if value is not None and (type(value) not in (int, float) or value < 0
+                                  or (type(value) is float and not math.isfinite(value))):
+            raise ValueError("invalid EXPLAIN JSON")
+        metrics[label] = value
+    return {"plan_nodes": nodes, "max_depth": depth, **metrics}
+
+
+def plan_main() -> None:
+    parser = argparse.ArgumentParser(description="Summarize an existing local EXPLAIN JSON file; no SQL is executed.")
+    parser.add_argument("plan_file")
+    args = parser.parse_args()
+    try:
+        with open(args.plan_file, "rb") as source:
+            data = source.read(5_000_001)
+        if len(data) > 5_000_000:
+            raise ValueError("invalid EXPLAIN JSON")
+        summary = summarize_plan(json.loads(data))
+    except (OSError, UnicodeError, ValueError, RecursionError):
+        parser.exit(2, "Unable to read a valid EXPLAIN JSON file.\n")
+    print(json.dumps(summary, indent=2))
 
 
 def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:

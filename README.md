@@ -37,7 +37,11 @@ uv sync --locked
 uv run --locked dbinsight --socket-dir /chemin/absolu/vers/socket --port 5432 --database postgres --user utilisateur
 ```
 
-La connexion utilise uniquement un socket Unix local et une transaction en lecture seule. Utiliser un compte disposant des droits de lecture nécessaires ; ne pas utiliser de données sensibles pour les essais. Aucun plan EXPLAIN n'est fourni.
+La connexion utilise uniquement un socket Unix local et une transaction en lecture seule. Utiliser un compte disposant des droits de lecture nécessaires ; ne pas utiliser de données sensibles pour les essais.
+
+## Résumé de plan JSON local
+
+`uv run --locked dbinsight-plan /chemin/plan.json` lit un fichier JSON EXPLAIN déjà disponible, sans connexion ni exécution SQL. Il renvoie uniquement le nombre de nœuds, la profondeur et les estimations de coût total et de lignes du nœud racine. Les noms d'objets, expressions, littéraux et autres champs ne sont pas renvoyés. Ces estimations ne sont pas des mesures réelles ni des recommandations ; la taille du fichier est limitée à 5 Mo. Utiliser uniquement des données synthétiques pour les essais.
 
 Pour exécuter aussi le test fonctionnel, PostgreSQL (y compris `pg_config`, `initdb` et `pg_ctl`) doit être installé :
 
