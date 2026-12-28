@@ -1,5 +1,6 @@
 """Generate an aggregate report from a local PostgreSQL server."""
 import argparse
+from datetime import datetime
 import json
 import math
 import os
@@ -20,6 +21,20 @@ def compare_reports(before: object, after: object) -> dict:
     """Compare known aggregate fields without copying other report content."""
     if not isinstance(before, dict) or not isinstance(after, dict):
         raise ValueError("invalid report")
+    resets = []
+    for document in (before, after):
+        value = document.get("stats_reset")
+        if value is not None:
+            if not isinstance(value, str):
+                raise ValueError("invalid report")
+            try:
+                value = datetime.fromisoformat(value)
+            except ValueError:
+                raise ValueError("invalid report") from None
+            if value.tzinfo is None or value.utcoffset() is None:
+                raise ValueError("invalid report")
+        resets.append(value)
+    reset_changed = all(value is not None for value in resets) and resets[0] != resets[1]
     result = {}
     for key in REPORT_COUNTERS + REPORT_GAUGES:
         previous, current = before.get(key), after.get(key)
@@ -29,14 +44,15 @@ def compare_reports(before: object, after: object) -> dict:
                 raise ValueError("invalid report")
         if previous is None or current is None:
             result[key] = {"status": "missing", "change": None}
-        elif key in REPORT_COUNTERS and current < previous:
+        elif key in REPORT_COUNTERS and (current < previous or reset_changed):
             result[key] = {"status": "reset_or_changed", "change": None}
         else:
             try:
                 change = current - previous
             except OverflowError:
                 raise ValueError("invalid report") from None
-            result[key] = {"status": "ok", "change": change}
+            status = "continuity_unverified" if key in REPORT_COUNTERS else "ok"
+            result[key] = {"status": status, "change": change}
     return result
 
 
@@ -140,6 +156,8 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
                 FROM pg_stat_user_indexes
             """)
             indexes, index_bytes = cursor.fetchone()
+            cursor.execute("SELECT stats_reset FROM pg_stat_database WHERE datname = current_database()")
+            reset_at = cursor.fetchone()[0]
             cursor.execute("""
                 SELECT count(*), max(extract(epoch FROM (clock_timestamp() - xact_start)))
                 FROM pg_stat_activity
@@ -172,7 +190,8 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             "total_index_bytes": int(index_bytes), "visible_open_transactions": transactions,
             "oldest_visible_transaction_seconds": (float(oldest_transaction_seconds)
                 if oldest_transaction_seconds is not None else None),
-            "slow_query_groups_mean_1s": slow_query_groups}
+            "slow_query_groups_mean_1s": slow_query_groups,
+            "stats_reset": reset_at.isoformat() if reset_at is not None else None}
 
 
 def main() -> None:
