@@ -22,6 +22,8 @@ Le premier rapport contient uniquement des agrégats sur les tables utilisateur 
 
 Le champ `client_connections` compte les connexions client à la base courante au moment de la collecte, y compris celle de DBInsight ; il exclut les processus internes et ne révèle aucune information individuelle sur les sessions.
 
+Les champs `granted_database_locks` et `waiting_database_locks` comptent les verrous rattachés à la base courante, accordés ou en attente. Ces mesures ponctuelles incluent les verrous du rapport lui-même et excluent ceux qui ne sont pas associés à une base, notamment les verrous de transaction. Elles ne contiennent aucun détail sur les sessions ou les objets verrouillés.
+
 Avec Python 3.12, uv et un serveur PostgreSQL **local de test**, installer les dépendances verrouillées puis lancer :
 
 ```sh

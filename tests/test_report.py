@@ -5,6 +5,8 @@ from pathlib import Path
 import socket
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -52,6 +54,34 @@ class LocalPostgresReportTest(unittest.TestCase):
     def test_rejects_non_absolute_socket(self):
         with self.assertRaises(ValueError):
             report("localhost", self.port, "postgres", self.user)
+
+    def test_reports_granted_and_waiting_database_locks(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        baseline = report(str(self.socket_dir), self.port, "postgres", self.user)
+        with psycopg.connect(**args) as conn:
+            conn.execute("SELECT pg_advisory_lock(1234567)")
+            locked = report(str(self.socket_dir), self.port, "postgres", self.user)
+            self.assertGreaterEqual(locked["granted_database_locks"], baseline["granted_database_locks"] + 1)
+            self.assertEqual(locked["waiting_database_locks"], 0)
+            def wait_for_lock():
+                with psycopg.connect(**args) as waiter:
+                    waiter.execute("SET statement_timeout = '5s'")
+                    waiter.execute("SELECT pg_advisory_lock(1234567)")
+
+            thread = threading.Thread(target=wait_for_lock, daemon=True)
+            thread.start()
+            try:
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline:
+                    observed = report(str(self.socket_dir), self.port, "postgres", self.user)
+                    if observed["waiting_database_locks"]:
+                        break
+                    time.sleep(0.05)
+                self.assertEqual(observed["waiting_database_locks"], 1)
+            finally:
+                conn.execute("SELECT pg_advisory_unlock(1234567)")
+                thread.join(timeout=6)
+            self.assertFalse(thread.is_alive())
 
     def test_counts_client_connections_in_current_database(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)

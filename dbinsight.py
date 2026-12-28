@@ -31,9 +31,17 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
                   AND backend_type = 'client backend'
             """)
             connections = cursor.fetchone()[0]
+            cursor.execute("""
+                SELECT count(*) FILTER (WHERE granted),
+                       count(*) FILTER (WHERE NOT granted)
+                FROM pg_locks
+                WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            """)
+            granted_locks, waiting_locks = cursor.fetchone()
     return {"user_tables": tables, "total_relation_bytes": int(size_bytes),
             "sequential_scans": int(sequential_scans), "index_scans": int(index_scans),
-            "client_connections": connections}
+            "client_connections": connections, "granted_database_locks": granted_locks,
+            "waiting_database_locks": waiting_locks}
 
 
 def main() -> None:
