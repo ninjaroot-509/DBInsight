@@ -47,6 +47,8 @@ La connexion utilise uniquement un socket Unix local et une transaction en lectu
 
 `uv run --locked dbinsight-compare avant.json apres.json` compare hors ligne les champs numériques connus de deux rapports agrégés, sans recopier les autres champs. `missing` indique une valeur absente ; `reset_or_changed` indique une baisse d'un compteur de scans ou un changement de l'horodatage PostgreSQL `stats_reset` ; dans ces cas la variation est `null`. Pour les autres compteurs, `continuity_unverified` accompagne la différence calculée : même si les horodatages sont identiques, les remises à zéro individuelles, une collecte concurrente ou des bases différentes peuvent fausser la comparaison. Les anciens rapports sans horodatage restent lisibles et leur continuité est inconnue. Vérifier que les rapports concernent la même base et une période comparable. Les autres mesures utilisent le statut `ok`. Les statistiques de requêtes lentes sont comparées comme un nombre de groupes, non comme un compteur d'exécutions. Les fichiers sont limités à 5 Mo chacun.
 
+Les comptes et tailles en octets doivent être des entiers non négatifs ; l'âge des transactions peut être un nombre fractionnaire de secondes. Les valeurs booléennes et non finies sont refusées.
+
 Pour exécuter aussi le test fonctionnel, PostgreSQL (y compris `pg_config`, `initdb` et `pg_ctl`) doit être installé :
 
 ```sh
