@@ -69,6 +69,16 @@ class LocalPostgresReportTest(unittest.TestCase):
             finally:
                 conn.execute("DROP EXTENSION pg_stat_statements")
 
+    def test_z_extension_installed_but_not_preloaded(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args, autocommit=True) as conn:
+            conn.execute("CREATE EXTENSION pg_stat_statements")
+        subprocess.run([self.pg_ctl, "-D", str(self.data), "-l", str(self.root / "postgres.log"),
+                        "-o", f"-F -k {self.socket_dir} -p {self.port} -c listen_addresses=''", "-w", "restart"],
+                       check=True, stdout=subprocess.DEVNULL)
+        result = report(str(self.socket_dir), self.port, "postgres", self.user)
+        self.assertIsNone(result["slow_query_groups_mean_1s"])
+
     def test_reports_visible_transaction_age_without_query_text(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         empty = report(str(self.socket_dir), self.port, "postgres", self.user)
