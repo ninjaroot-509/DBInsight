@@ -24,6 +24,8 @@ Le champ `client_connections` compte les connexions client à la base courante a
 
 Les champs `granted_database_locks` et `waiting_database_locks` comptent les verrous rattachés à la base courante, accordés ou en attente. Ces mesures ponctuelles incluent les verrous du rapport lui-même et excluent ceux qui ne sont pas associés à une base, notamment les verrous de transaction. Elles ne contiennent aucun détail sur les sessions ou les objets verrouillés.
 
+Les champs `user_indexes` et `total_index_bytes` indiquent le nombre et la taille totale des index des tables utilisateur. Cette taille est déjà incluse dans `total_relation_bytes` : il ne faut pas additionner les deux. Les tailles peuvent évoluer pendant la collecte.
+
 Avec Python 3.12, uv et un serveur PostgreSQL **local de test**, installer les dépendances verrouillées puis lancer :
 
 ```sh

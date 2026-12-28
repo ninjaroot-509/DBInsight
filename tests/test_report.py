@@ -55,6 +55,16 @@ class LocalPostgresReportTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             report("localhost", self.port, "postgres", self.user)
 
+    def test_index_sizes_match_catalog(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args) as conn:
+            conn.execute("CREATE TABLE index_fixture (value integer)")
+            conn.execute("CREATE INDEX index_fixture_value ON index_fixture (value)")
+            conn.commit()
+            expected = conn.execute("SELECT count(*), COALESCE(sum(pg_relation_size(indexrelid)), 0) FROM pg_stat_user_indexes").fetchone()
+            result = report(str(self.socket_dir), self.port, "postgres", self.user)
+            self.assertEqual((result["user_indexes"], result["total_index_bytes"]), expected)
+
     def test_reports_granted_and_waiting_database_locks(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         baseline = report(str(self.socket_dir), self.port, "postgres", self.user)

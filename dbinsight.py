@@ -38,10 +38,16 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
                 WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
             """)
             granted_locks, waiting_locks = cursor.fetchone()
+            cursor.execute("""
+                SELECT count(*), COALESCE(sum(pg_relation_size(indexrelid)), 0)
+                FROM pg_stat_user_indexes
+            """)
+            indexes, index_bytes = cursor.fetchone()
     return {"user_tables": tables, "total_relation_bytes": int(size_bytes),
             "sequential_scans": int(sequential_scans), "index_scans": int(index_scans),
             "client_connections": connections, "granted_database_locks": granted_locks,
-            "waiting_database_locks": waiting_locks}
+            "waiting_database_locks": waiting_locks, "user_indexes": indexes,
+            "total_index_bytes": int(index_bytes)}
 
 
 def main() -> None:
