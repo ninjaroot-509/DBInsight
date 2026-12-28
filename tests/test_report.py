@@ -55,6 +55,18 @@ class LocalPostgresReportTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             report("localhost", self.port, "postgres", self.user)
 
+    def test_reports_visible_transaction_age_without_query_text(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        empty = report(str(self.socket_dir), self.port, "postgres", self.user)
+        self.assertEqual(empty["visible_open_transactions"], 0)
+        self.assertIsNone(empty["oldest_visible_transaction_seconds"])
+        with psycopg.connect(**args) as conn:
+            conn.execute("SELECT 'sensitive-transaction-example'")
+            result = report(str(self.socket_dir), self.port, "postgres", self.user)
+            self.assertEqual(result["visible_open_transactions"], 1)
+            self.assertGreaterEqual(result["oldest_visible_transaction_seconds"], 0)
+            self.assertNotIn("sensitive-transaction-example", json.dumps(result))
+
     def test_index_sizes_match_catalog(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         with psycopg.connect(**args) as conn:
