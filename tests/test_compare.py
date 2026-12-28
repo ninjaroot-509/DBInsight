@@ -27,6 +27,14 @@ class CompareReportsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare_reports({"user_tables": 10**1000}, {"user_tables": 1.0})
 
+    def test_integer_units_and_fractional_seconds(self):
+        for field in ("user_tables", "total_relation_bytes", "index_scans", "slow_query_groups_mean_1s"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                compare_reports({field: 1.5}, {field: 2})
+        result = compare_reports({"oldest_visible_transaction_seconds": 1.25},
+                                 {"oldest_visible_transaction_seconds": 2.5})
+        self.assertEqual(result["oldest_visible_transaction_seconds"], {"status": "ok", "change": 1.25})
+
     def test_reset_marker_changed_even_when_counter_grows(self):
         before = {"index_scans": 10, "stats_reset": "2026-01-01T00:00:00+00:00"}
         after = {"index_scans": 20, "stats_reset": "2026-01-02T00:00:00+00:00"}

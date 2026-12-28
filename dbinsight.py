@@ -40,7 +40,8 @@ def compare_reports(before: object, after: object) -> dict:
         previous, current = before.get(key), after.get(key)
         for value in (previous, current):
             if value is not None and (type(value) not in (int, float) or value < 0
-                                      or (type(value) is float and not math.isfinite(value))):
+                                      or (type(value) is float and not math.isfinite(value))
+                                      or (key != "oldest_visible_transaction_seconds" and type(value) is not int)):
                 raise ValueError("invalid report")
         if previous is None or current is None:
             result[key] = {"status": "missing", "change": None}
