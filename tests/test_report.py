@@ -53,6 +53,14 @@ class LocalPostgresReportTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             report("localhost", self.port, "postgres", self.user)
 
+    def test_counts_client_connections_in_current_database(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args) as conn:
+            expected = conn.execute("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend'").fetchone()[0]
+            result = report(str(self.socket_dir), self.port, "postgres", self.user)
+            # The report opens one additional connection while collecting its snapshot.
+            self.assertEqual(result["client_connections"], expected + 1)
+
     def test_rejects_connection_overrides(self):
         with self.assertRaises(ValueError):
             report(str(self.socket_dir), self.port, "host=example.com dbname=x", self.user)

@@ -20,6 +20,8 @@ Ce contrôle vérifie uniquement les prérequis et la documentation. Lors du pre
 
 Le premier rapport contient uniquement des agrégats sur les tables utilisateur : nombre de tables, taille totale (tables et index) et compteurs de scans. Il ne lit ni le contenu des tables ni le texte des requêtes. Les compteurs PostgreSQL sont cumulatifs et peuvent être mis à jour avec un délai ; ils ne constituent pas des recommandations. La taille inclut les objets associés et peut évoluer pendant la collecte.
 
+Le champ `client_connections` compte les connexions client à la base courante au moment de la collecte, y compris celle de DBInsight ; il exclut les processus internes et ne révèle aucune information individuelle sur les sessions.
+
 Avec Python 3.12, uv et un serveur PostgreSQL **local de test**, installer les dépendances verrouillées puis lancer :
 
 ```sh
