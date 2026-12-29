@@ -32,9 +32,9 @@ class CompareReportsTest(unittest.TestCase):
                     self.assertEqual(compare_reports(before, after)[field],
                                      {"status": "missing", "change": None})
                 self.assertEqual(compare_reports(zeros, increased)[field],
-                                 {"status": "ok", "change": 2})
+                                 {"status": "visibility_unverified", "change": None})
                 self.assertEqual(compare_reports(zeros, zeros)[field],
-                                 {"status": "ok", "change": 0})
+                                 {"status": "visibility_unverified", "change": None})
                 with self.assertRaises(ValueError):
                     compare_reports({field: 0.5}, zeros)
 
@@ -45,6 +45,19 @@ class CompareReportsTest(unittest.TestCase):
                 self.assertEqual(compare_reports({field: 5}, {field: 2})[field]["status"], "reset_or_changed")
                 self.assertEqual(compare_reports({field: 2}, {field: 5})[field],
                                  {"status": "continuity_unverified", "change": 3})
+
+    def test_session_visibility_and_legacy_reports(self):
+        fields = ("client_connections", "active_client_sessions", "inactive_client_sessions",
+                  "unknown_client_sessions", "unclassified_database_sessions", "blocked_client_sessions",
+                  "visible_open_transactions", "oldest_visible_transaction_seconds",
+                  "visible_long_transactions_60s", "visible_long_active_transactions_60s",
+                  "visible_long_idle_transactions_60s")
+        for field in fields:
+            with self.subTest(field=field):
+                self.assertEqual(compare_reports({field: 2}, {field: 0})[field],
+                                 {"status": "visibility_unverified", "change": None})
+                self.assertEqual(compare_reports({}, {field: 0})[field],
+                                 {"status": "missing", "change": None})
 
     def test_invalid_values_fail(self):
         for value in (True, "secret-value", -1, float("nan")):
@@ -59,7 +72,7 @@ class CompareReportsTest(unittest.TestCase):
                 compare_reports({field: 1.5}, {field: 2})
         result = compare_reports({"oldest_visible_transaction_seconds": 1.25},
                                  {"oldest_visible_transaction_seconds": 2.5})
-        self.assertEqual(result["oldest_visible_transaction_seconds"], {"status": "ok", "change": 1.25})
+        self.assertEqual(result["oldest_visible_transaction_seconds"], {"status": "visibility_unverified", "change": None})
 
     def test_reset_marker_changed_even_when_counter_grows(self):
         before = {"index_scans": 10, "stats_reset": "2026-01-01T00:00:00+00:00"}
