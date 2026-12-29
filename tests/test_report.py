@@ -210,6 +210,44 @@ class LocalPostgresReportTest(unittest.TestCase):
             # The report opens one additional connection while collecting its snapshot.
             self.assertEqual(result["client_connections"], expected + 1)
 
+    def test_client_session_states_exclude_report(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        empty = report(str(self.socket_dir), self.port, "postgres", self.user)
+        self.assertEqual((empty["active_client_sessions"], empty["inactive_client_sessions"],
+                          empty["unknown_client_sessions"]), (0, 0, 0))
+        self.assertEqual(empty["unclassified_database_sessions"], 0)
+        with psycopg.connect(**args) as idle, psycopg.connect(**args) as active:
+            idle.execute("SELECT 'private-session'")
+            worker = threading.Thread(target=lambda: active.execute("SELECT pg_sleep(3)"))
+            worker.start()
+            try:
+                deadline = time.monotonic() + 2
+                while time.monotonic() < deadline:
+                    result = report(str(self.socket_dir), self.port, "postgres", self.user)
+                    if result["active_client_sessions"] == 1:
+                        break
+                    time.sleep(0.05)
+                self.assertEqual(result["active_client_sessions"], 1)
+                self.assertEqual(result["inactive_client_sessions"], 1)
+                self.assertEqual(result["unknown_client_sessions"], 0)
+                self.assertEqual(result["client_connections"], 3)
+                self.assertNotIn("private-session", json.dumps(result))
+            finally:
+                worker.join()
+
+    def test_unknown_client_state_with_restricted_role(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args, autocommit=True) as admin:
+            admin.execute("CREATE ROLE dbinsight_limited LOGIN")
+            try:
+                result = report(str(self.socket_dir), self.port, "postgres", "dbinsight_limited")
+                self.assertGreaterEqual(result["unclassified_database_sessions"], 1)
+                self.assertEqual(result["unknown_client_sessions"], 0)
+                self.assertEqual(result["active_client_sessions"], 0)
+                self.assertEqual(result["inactive_client_sessions"], 0)
+            finally:
+                admin.execute("DROP ROLE dbinsight_limited")
+
     def test_rejects_connection_overrides(self):
         with self.assertRaises(ValueError):
             report(str(self.socket_dir), self.port, "host=example.com dbname=x", self.user)

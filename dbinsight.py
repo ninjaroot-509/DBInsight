@@ -19,6 +19,8 @@ REPORT_COUNTERS = ("sequential_scans", "index_scans", "user_index_scans",
                    "user_index_entries_read", "user_index_rows_fetched")
 REPORT_GAUGES = ("user_tables", "total_relation_bytes", "client_connections",
                  "granted_database_locks", "waiting_database_locks", "blocked_client_sessions", "user_indexes",
+                 "active_client_sessions", "inactive_client_sessions", "unknown_client_sessions",
+                 "unclassified_database_sessions",
                  "total_index_bytes", "visible_open_transactions",
                  "oldest_visible_transaction_seconds", "slow_query_groups_mean_1s",
                  "visible_long_transactions_60s", "visible_long_active_transactions_60s",
@@ -211,6 +213,15 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             """)
             connections = cursor.fetchone()[0]
             cursor.execute("""
+                SELECT count(*) FILTER (WHERE backend_type = 'client backend' AND state = 'active'),
+                       count(*) FILTER (WHERE backend_type = 'client backend' AND state IS NOT NULL AND state <> 'active'),
+                       count(*) FILTER (WHERE backend_type = 'client backend' AND state IS NULL),
+                       count(*) FILTER (WHERE backend_type IS NULL)
+                FROM pg_stat_activity
+                WHERE datname = current_database() AND pid <> pg_backend_pid()
+            """)
+            active_clients, inactive_clients, unknown_clients, unclassified_sessions = cursor.fetchone()
+            cursor.execute("""
                 SELECT count(*) FROM pg_stat_activity
                 WHERE datname = current_database() AND backend_type = 'client backend'
                   AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
@@ -264,7 +275,10 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
                     pass
     return {"user_tables": tables, "total_relation_bytes": int(size_bytes),
             "sequential_scans": int(sequential_scans), "index_scans": int(index_scans),
-            "client_connections": connections, "granted_database_locks": granted_locks,
+            "client_connections": connections, "active_client_sessions": active_clients,
+            "inactive_client_sessions": inactive_clients, "unknown_client_sessions": unknown_clients,
+            "unclassified_database_sessions": unclassified_sessions,
+            "granted_database_locks": granted_locks,
             "waiting_database_locks": waiting_locks, "blocked_client_sessions": blocked_sessions,
             "user_indexes": indexes,
             "total_index_bytes": int(index_bytes), "user_index_scans": int(index_scans_total),
