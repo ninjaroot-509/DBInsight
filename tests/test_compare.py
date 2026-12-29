@@ -74,6 +74,21 @@ class CompareReportsTest(unittest.TestCase):
                 self.assertEqual(compare_reports({field: 10}, {field: 2})[field]["status"], "reset_or_changed")
                 self.assertEqual(compare_reports({field: 2}, {field: 10})[field]["status"], "continuity_unverified")
 
+    def test_database_block_ratio_and_reset_are_distinct(self):
+        old = {"database_blocks_read": 10, "database_blocks_hit": 0,
+               "database_block_hit_ratio": 0.0, "stats_reset": "2026-01-01T00:00:00+00:00"}
+        reset = {"database_blocks_read": 20, "database_blocks_hit": 0,
+                 "database_block_hit_ratio": 0.0, "stats_reset": "2026-01-02T00:00:00+00:00"}
+        comparison = compare_reports(old, reset)
+        self.assertEqual(comparison["database_blocks_read"], {"status": "reset_or_changed", "change": None})
+        self.assertEqual(comparison["database_block_hit_ratio"], {"status": "cumulative_ratio_unverified", "change": None})
+        for missing in ({}, {"database_block_hit_ratio": None}):
+            self.assertEqual(compare_reports(missing, old)["database_block_hit_ratio"],
+                             {"status": "missing", "change": None})
+        for invalid in (True, -0.1, 1.1, float("nan"), "secret"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                compare_reports({"database_block_hit_ratio": invalid}, old)
+
     def test_invalid_values_fail(self):
         for value in (True, "secret-value", -1, float("nan")):
             with self.subTest(value=value), self.assertRaises(ValueError):
