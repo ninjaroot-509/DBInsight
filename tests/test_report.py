@@ -138,6 +138,9 @@ class LocalPostgresReportTest(unittest.TestCase):
             expected = conn.execute("SELECT count(*), COALESCE(sum(pg_relation_size(indexrelid)), 0) FROM pg_stat_user_indexes").fetchone()
             result = report(str(self.socket_dir), self.port, "postgres", self.user)
             self.assertEqual((result["user_indexes"], result["total_index_bytes"]), expected)
+            expected_stats = conn.execute("SELECT COALESCE(sum(idx_scan), 0), COALESCE(sum(idx_tup_read), 0), COALESCE(sum(idx_tup_fetch), 0) FROM pg_stat_user_indexes").fetchone()
+            self.assertEqual((result["user_index_scans"], result["user_index_entries_read"],
+                              result["user_index_rows_fetched"]), expected_stats)
 
     def test_reports_granted_and_waiting_database_locks(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
