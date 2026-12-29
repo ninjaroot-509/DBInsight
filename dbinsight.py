@@ -100,7 +100,8 @@ def summarize_plan(document: object) -> dict:
     for key, label in (("Total Cost", "estimated_total_cost"), ("Plan Rows", "estimated_rows")):
         value = root.get(key)
         if value is not None and (type(value) not in (int, float) or value < 0
-                                  or (type(value) is float and not math.isfinite(value))):
+                                  or (type(value) is float and not math.isfinite(value))
+                                  or (key == "Plan Rows" and type(value) is not int)):
             raise ValueError("invalid EXPLAIN JSON")
         metrics[label] = value
     return {"plan_nodes": nodes, "max_depth": depth, **metrics}
