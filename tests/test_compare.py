@@ -20,6 +20,24 @@ class CompareReportsTest(unittest.TestCase):
         self.assertEqual(result["client_connections"], {"status": "missing", "change": None})
         self.assertNotIn("private-", json.dumps(result))
 
+    def test_new_gauges_distinguish_missing_and_zero(self):
+        fields = ("visible_long_transactions_60s", "visible_long_active_transactions_60s",
+                  "visible_long_idle_transactions_60s", "blocked_client_sessions")
+        old_report = {"user_tables": 1}
+        zeros = {field: 0 for field in fields}
+        increased = {field: 2 for field in fields}
+        for field in fields:
+            with self.subTest(field=field):
+                for before, after in ((old_report, zeros), (zeros, old_report)):
+                    self.assertEqual(compare_reports(before, after)[field],
+                                     {"status": "missing", "change": None})
+                self.assertEqual(compare_reports(zeros, increased)[field],
+                                 {"status": "ok", "change": 2})
+                self.assertEqual(compare_reports(zeros, zeros)[field],
+                                 {"status": "ok", "change": 0})
+                with self.assertRaises(ValueError):
+                    compare_reports({field: 0.5}, zeros)
+
     def test_invalid_values_fail(self):
         for value in (True, "secret-value", -1, float("nan")):
             with self.subTest(value=value), self.assertRaises(ValueError):
