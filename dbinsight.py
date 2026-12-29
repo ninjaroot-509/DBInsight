@@ -17,7 +17,7 @@ SCAN_NODE_TYPES = {"Seq Scan": "seq_scan", "Index Scan": "index_scan",
 
 REPORT_COUNTERS = ("sequential_scans", "index_scans", "user_index_scans",
                    "user_index_entries_read", "user_index_rows_fetched")
-REPORT_GAUGES = ("user_tables", "total_relation_bytes", "client_connections",
+REPORT_GAUGES = ("user_tables", "total_relation_bytes", "estimated_live_rows", "estimated_dead_rows", "client_connections",
                  "granted_database_locks", "waiting_database_locks", "blocked_client_sessions", "user_indexes",
                  "active_client_sessions", "inactive_client_sessions", "unknown_client_sessions",
                  "unclassified_database_sessions",
@@ -211,10 +211,11 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             cursor.execute("SET TRANSACTION READ ONLY")
             cursor.execute("""
                 SELECT count(*), COALESCE(sum(pg_total_relation_size(relid)), 0),
-                       COALESCE(sum(seq_scan), 0), COALESCE(sum(idx_scan), 0)
+                       COALESCE(sum(seq_scan), 0), COALESCE(sum(idx_scan), 0),
+                       COALESCE(sum(n_live_tup), 0), COALESCE(sum(n_dead_tup), 0)
                 FROM pg_stat_user_tables
             """)
-            tables, size_bytes, sequential_scans, index_scans = cursor.fetchone()
+            tables, size_bytes, sequential_scans, index_scans, live_rows, dead_rows = cursor.fetchone()
             cursor.execute("""
                 SELECT count(*) FROM pg_stat_activity
                 WHERE datid = (SELECT oid FROM pg_database WHERE datname = current_database())
@@ -283,6 +284,7 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
                 except psycopg.errors.ObjectNotInPrerequisiteState:
                     pass
     return {"user_tables": tables, "total_relation_bytes": int(size_bytes),
+            "estimated_live_rows": int(live_rows), "estimated_dead_rows": int(dead_rows),
             "sequential_scans": int(sequential_scans), "index_scans": int(index_scans),
             "client_connections": connections, "active_client_sessions": active_clients,
             "inactive_client_sessions": inactive_clients, "unknown_client_sessions": unknown_clients,
