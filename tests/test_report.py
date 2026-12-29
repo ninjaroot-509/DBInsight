@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import psycopg
 
-from dbinsight import report, compare_reports
+from dbinsight import report, compare_reports, block_hit_ratio
 
 
 class LocalPostgresReportTest(unittest.TestCase):
@@ -54,6 +54,27 @@ class LocalPostgresReportTest(unittest.TestCase):
     def test_rejects_non_absolute_socket(self):
         with self.assertRaises(ValueError):
             report("localhost", self.port, "postgres", self.user)
+
+    def test_database_block_statistics_match_catalog(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args, autocommit=True) as conn:
+            conn.execute("SELECT count(*) FROM pg_class").fetchone()
+            conn.execute("SELECT pg_stat_force_next_flush()")
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            with psycopg.connect(**args, autocommit=True) as observer:
+                expected = observer.execute("SELECT blks_read, blks_hit FROM pg_stat_database WHERE datname = current_database()").fetchone()
+            if sum(expected) > 0:
+                break
+            time.sleep(0.05)
+        self.assertGreater(sum(expected), 0)
+        result = report(str(self.socket_dir), self.port, "postgres", self.user)
+        self.assertGreaterEqual(result["database_blocks_read"], expected[0])
+        self.assertGreaterEqual(result["database_blocks_hit"], expected[1])
+        self.assertEqual(result["database_block_hit_ratio"], block_hit_ratio(result["database_blocks_read"], result["database_blocks_hit"]))
+        self.assertIsNone(block_hit_ratio(0, 0))
+        self.assertEqual(block_hit_ratio(1, 0), 0.0)
+        self.assertEqual(block_hit_ratio(0, 1), 1.0)
 
     def test_reports_database_statistics_reset_time(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
