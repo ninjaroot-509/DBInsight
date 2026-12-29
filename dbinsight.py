@@ -169,7 +169,9 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
                        count(*) FILTER (WHERE age >= %s * interval '1 second'),
                        count(*) FILTER (WHERE age >= %s * interval '1 second' AND state = 'active'),
                        count(*) FILTER (WHERE age >= %s * interval '1 second' AND state = 'idle in transaction')
-                FROM (SELECT *, clock_timestamp() - xact_start AS age FROM pg_stat_activity) activity
+                FROM (SELECT datname, backend_type, pid, xact_start, state,
+                             clock_timestamp() - xact_start AS age
+                      FROM pg_stat_activity) activity
                 WHERE datname = current_database() AND backend_type = 'client backend'
                   AND pid <> pg_backend_pid() AND xact_start IS NOT NULL
             """, (LONG_TRANSACTION_SECONDS,) * 3)
