@@ -142,6 +142,34 @@ class LocalPostgresReportTest(unittest.TestCase):
             self.assertEqual((result["user_index_scans"], result["user_index_entries_read"],
                               result["user_index_rows_fetched"]), expected_stats)
 
+    def test_nonzero_index_statistics_after_targeted_scan(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args, autocommit=True) as setup:
+            setup.execute("CREATE TABLE scan_proof (value integer, payload text)")
+            setup.execute("INSERT INTO scan_proof SELECT n, 'synthetic' FROM generate_series(1, 100) n")
+            setup.execute("CREATE INDEX scan_proof_idx ON scan_proof (value)")
+            try:
+                baseline = report(str(self.socket_dir), self.port, "postgres", self.user)
+                with psycopg.connect(**args, autocommit=True) as reader:
+                    reader.execute("SET enable_seqscan = off")
+                    self.assertEqual(reader.execute("SELECT payload FROM scan_proof WHERE value = 42").fetchone(), ("synthetic",))
+                    reader.execute("SELECT pg_stat_force_next_flush()")
+                deadline = time.monotonic() + 5
+                observed = None
+                while time.monotonic() < deadline:
+                    setup.execute("SELECT pg_stat_clear_snapshot()")
+                    observed = setup.execute("SELECT idx_scan, idx_tup_read, idx_tup_fetch FROM pg_stat_user_indexes WHERE indexrelname = 'scan_proof_idx'").fetchone()
+                    if observed and all(value > 0 for value in observed):
+                        break
+                    time.sleep(0.05)
+                self.assertIsNotNone(observed)
+                self.assertTrue(all(value > 0 for value in observed), observed)
+                result = report(str(self.socket_dir), self.port, "postgres", self.user)
+                for field, count in zip(("user_index_scans", "user_index_entries_read", "user_index_rows_fetched"), observed):
+                    self.assertGreaterEqual(result[field], baseline[field] + count)
+            finally:
+                setup.execute("DROP TABLE scan_proof")
+
     def test_reports_granted_and_waiting_database_locks(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         baseline = report(str(self.socket_dir), self.port, "postgres", self.user)
