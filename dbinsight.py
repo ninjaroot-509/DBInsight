@@ -14,7 +14,7 @@ LONG_TRANSACTION_SECONDS = 60
 
 REPORT_COUNTERS = ("sequential_scans", "index_scans")
 REPORT_GAUGES = ("user_tables", "total_relation_bytes", "client_connections",
-                 "granted_database_locks", "waiting_database_locks", "user_indexes",
+                 "granted_database_locks", "waiting_database_locks", "blocked_client_sessions", "user_indexes",
                  "total_index_bytes", "visible_open_transactions",
                  "oldest_visible_transaction_seconds", "slow_query_groups_mean_1s",
                  "visible_long_transactions_60s", "visible_long_active_transactions_60s",
@@ -151,6 +151,12 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             """)
             connections = cursor.fetchone()[0]
             cursor.execute("""
+                SELECT count(*) FROM pg_stat_activity
+                WHERE datname = current_database() AND backend_type = 'client backend'
+                  AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+            """)
+            blocked_sessions = cursor.fetchone()[0]
+            cursor.execute("""
                 SELECT count(*) FILTER (WHERE granted),
                        count(*) FILTER (WHERE NOT granted)
                 FROM pg_locks
@@ -197,7 +203,8 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
     return {"user_tables": tables, "total_relation_bytes": int(size_bytes),
             "sequential_scans": int(sequential_scans), "index_scans": int(index_scans),
             "client_connections": connections, "granted_database_locks": granted_locks,
-            "waiting_database_locks": waiting_locks, "user_indexes": indexes,
+            "waiting_database_locks": waiting_locks, "blocked_client_sessions": blocked_sessions,
+            "user_indexes": indexes,
             "total_index_bytes": int(index_bytes), "visible_open_transactions": transactions,
             "oldest_visible_transaction_seconds": (float(oldest_transaction_seconds)
                 if oldest_transaction_seconds is not None else None),
