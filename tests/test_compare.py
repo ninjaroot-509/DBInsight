@@ -67,6 +67,13 @@ class CompareReportsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     compare_reports({field: 1.5}, {field: 2})
 
+    def test_database_blocks_are_reset_sensitive(self):
+        for field in ("database_blocks_read", "database_blocks_hit"):
+            with self.subTest(field=field):
+                self.assertEqual(compare_reports({}, {field: 0})[field]["status"], "missing")
+                self.assertEqual(compare_reports({field: 10}, {field: 2})[field]["status"], "reset_or_changed")
+                self.assertEqual(compare_reports({field: 2}, {field: 10})[field]["status"], "continuity_unverified")
+
     def test_invalid_values_fail(self):
         for value in (True, "secret-value", -1, float("nan")):
             with self.subTest(value=value), self.assertRaises(ValueError):
