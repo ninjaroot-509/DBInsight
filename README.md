@@ -43,6 +43,8 @@ La connexion utilise uniquement un socket Unix local et une transaction en lectu
 
 `uv run --locked dbinsight-plan /chemin/plan.json` lit un fichier JSON EXPLAIN déjà disponible, sans connexion ni exécution SQL. Il renvoie uniquement le nombre de nœuds, la profondeur et les estimations de coût total et de lignes du nœud racine. Les noms d'objets, expressions, littéraux et autres champs ne sont pas renvoyés. Ces estimations ne sont pas des mesures réelles ni des recommandations ; la taille du fichier est limitée à 5 Mo. Utiliser uniquement des données synthétiques pour les essais.
 
+L'estimation du nombre de lignes doit être un entier non négatif ; le coût peut être fractionnaire.
+
 ## Comparaison locale de rapports
 
 `uv run --locked dbinsight-compare avant.json apres.json` compare hors ligne les champs numériques connus de deux rapports agrégés, sans recopier les autres champs. `missing` indique une valeur absente ; `reset_or_changed` indique une baisse d'un compteur de scans ou un changement de l'horodatage PostgreSQL `stats_reset` ; dans ces cas la variation est `null`. Pour les autres compteurs, `continuity_unverified` accompagne la différence calculée : même si les horodatages sont identiques, les remises à zéro individuelles, une collecte concurrente ou des bases différentes peuvent fausser la comparaison. Les anciens rapports sans horodatage restent lisibles et leur continuité est inconnue. Vérifier que les rapports concernent la même base et une période comparable. Les autres mesures utilisent le statut `ok`. Les statistiques de requêtes lentes sont comparées comme un nombre de groupes, non comme un compteur d'exécutions. Les fichiers sont limités à 5 Mo chacun.

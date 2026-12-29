@@ -24,6 +24,14 @@ class PlanSummaryTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 summarize_plan(value)
 
+    def test_row_estimates_are_integers_but_costs_may_be_fractional(self):
+        summary = summarize_plan([{"Plan": {"Plan Rows": 3, "Total Cost": 1.5}}])
+        self.assertEqual(summary["estimated_rows"], 3)
+        self.assertEqual(summary["estimated_total_cost"], 1.5)
+        for value in (1.5, 1.0, True):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                summarize_plan([{"Plan": {"Plan Rows": value}}])
+
     def test_cli_errors_do_not_echo_sensitive_input(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "plan.json"
