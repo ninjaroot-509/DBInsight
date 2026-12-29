@@ -9,6 +9,7 @@ dependencies = ["psycopg[binary]==3.2.13"]
 dbinsight = "dbinsight:main"
 dbinsight-plan = "dbinsight:plan_main"
 dbinsight-compare = "dbinsight:compare_main"
+dbinsight-compare-plans = "dbinsight:compare_plans_main"
 
 [build-system]
 requires = ["hatchling"]

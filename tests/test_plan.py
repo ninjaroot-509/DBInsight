@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dbinsight import summarize_plan
+from dbinsight import summarize_plan, compare_plan_summaries
 
 
 class PlanSummaryTest(unittest.TestCase):
@@ -47,6 +47,33 @@ class PlanSummaryTest(unittest.TestCase):
         for value in (1.5, 1.0, True):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 summarize_plan([{"Plan": {"Plan Rows": value}}])
+
+    def test_compare_summaries_and_legacy_fields(self):
+        before = {"estimated_total_cost": 4.5, "estimated_rows": 10,
+                  "scan_counts": {"seq_scan": 1, "other": 0, "secret-name": 3}, "sql": "private-query"}
+        after = {"estimated_total_cost": 3, "estimated_rows": 14,
+                 "scan_counts": {"seq_scan": 0, "other": 2, "secret-name": 4}}
+        result = compare_plan_summaries(before, after)
+        self.assertEqual(result["estimated_total_cost"], {"status": "ok", "change": -1.5})
+        self.assertEqual(result["estimated_rows"]["change"], 4)
+        self.assertEqual(result["scan_counts"]["seq_scan"]["change"], -1)
+        self.assertEqual(result["scan_counts"]["other"]["change"], 2)
+        self.assertEqual(compare_plan_summaries({}, after)["scan_counts"]["seq_scan"]["status"], "missing")
+        self.assertNotIn("secret-name", json.dumps(result))
+        self.assertNotIn("private-query", json.dumps(result))
+        for invalid in (True, -1, 1.5, float("nan")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                compare_plan_summaries({"estimated_rows": invalid}, after)
+
+    def test_compare_plans_cli(self):
+        with tempfile.TemporaryDirectory() as directory:
+            before, after = Path(directory) / "before.json", Path(directory) / "after.json"
+            before.write_text(json.dumps({"estimated_rows": 2, "sql": "private-query"}))
+            after.write_text(json.dumps({"estimated_rows": 5}))
+            result = subprocess.run(["dbinsight-compare-plans", str(before), str(after)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["estimated_rows"]["change"], 3)
+            self.assertNotIn("private-query", result.stdout)
 
     def test_cli_errors_do_not_echo_sensitive_input(self):
         with tempfile.TemporaryDirectory() as directory:
