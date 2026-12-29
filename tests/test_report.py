@@ -142,6 +142,7 @@ class LocalPostgresReportTest(unittest.TestCase):
     def test_reports_granted_and_waiting_database_locks(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         baseline = report(str(self.socket_dir), self.port, "postgres", self.user)
+        self.assertEqual(baseline["blocked_client_sessions"], 0)
         with psycopg.connect(**args) as conn:
             conn.execute("SELECT pg_advisory_lock(1234567)")
             locked = report(str(self.socket_dir), self.port, "postgres", self.user)
@@ -162,10 +163,13 @@ class LocalPostgresReportTest(unittest.TestCase):
                         break
                     time.sleep(0.05)
                 self.assertEqual(observed["waiting_database_locks"], 1)
+                self.assertEqual(observed["blocked_client_sessions"], 1)
+                self.assertNotIn("1234567", json.dumps(observed))
             finally:
                 conn.execute("SELECT pg_advisory_unlock(1234567)")
                 thread.join(timeout=6)
             self.assertFalse(thread.is_alive())
+            self.assertEqual(report(str(self.socket_dir), self.port, "postgres", self.user)["blocked_client_sessions"], 0)
 
     def test_counts_client_connections_in_current_database(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
