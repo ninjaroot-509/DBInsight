@@ -11,6 +11,9 @@ from psycopg import sql
 
 
 LONG_TRANSACTION_SECONDS = 60
+SCAN_NODE_TYPES = {"Seq Scan": "seq_scan", "Index Scan": "index_scan",
+                   "Index Only Scan": "index_only_scan", "Bitmap Heap Scan": "bitmap_heap_scan",
+                   "Bitmap Index Scan": "bitmap_index_scan"}
 
 REPORT_COUNTERS = ("sequential_scans", "index_scans")
 REPORT_GAUGES = ("user_tables", "total_relation_bytes", "client_connections",
@@ -90,11 +93,16 @@ def summarize_plan(document: object) -> dict:
     stack = [(root, 1)]
     nodes = 0
     depth = 0
+    scan_counts = {name: 0 for name in SCAN_NODE_TYPES.values()}
+    scan_counts["other"] = 0
     while stack:
         node, level = stack.pop()
         if not isinstance(node, dict) or level > 100 or nodes >= 10000:
             raise ValueError("invalid EXPLAIN JSON")
         nodes += 1
+        node_type = node.get("Node Type")
+        category = SCAN_NODE_TYPES.get(node_type, "other") if isinstance(node_type, str) else "other"
+        scan_counts[category] += 1
         depth = max(depth, level)
         children = node.get("Plans", [])
         if not isinstance(children, list):
@@ -108,7 +116,7 @@ def summarize_plan(document: object) -> dict:
                                   or (key == "Plan Rows" and type(value) is not int)):
             raise ValueError("invalid EXPLAIN JSON")
         metrics[label] = value
-    return {"plan_nodes": nodes, "max_depth": depth, **metrics}
+    return {"plan_nodes": nodes, "max_depth": depth, "scan_counts": scan_counts, **metrics}
 
 
 def plan_main() -> None:
