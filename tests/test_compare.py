@@ -38,6 +38,14 @@ class CompareReportsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     compare_reports({field: 0.5}, zeros)
 
+    def test_index_statistics_are_reset_sensitive_counters(self):
+        for field in ("user_index_scans", "user_index_entries_read", "user_index_rows_fetched"):
+            with self.subTest(field=field):
+                self.assertEqual(compare_reports({}, {field: 0})[field]["status"], "missing")
+                self.assertEqual(compare_reports({field: 5}, {field: 2})[field]["status"], "reset_or_changed")
+                self.assertEqual(compare_reports({field: 2}, {field: 5})[field],
+                                 {"status": "continuity_unverified", "change": 3})
+
     def test_invalid_values_fail(self):
         for value in (True, "secret-value", -1, float("nan")):
             with self.subTest(value=value), self.assertRaises(ValueError):

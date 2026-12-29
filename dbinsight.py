@@ -15,7 +15,8 @@ SCAN_NODE_TYPES = {"Seq Scan": "seq_scan", "Index Scan": "index_scan",
                    "Index Only Scan": "index_only_scan", "Bitmap Heap Scan": "bitmap_heap_scan",
                    "Bitmap Index Scan": "bitmap_index_scan"}
 
-REPORT_COUNTERS = ("sequential_scans", "index_scans")
+REPORT_COUNTERS = ("sequential_scans", "index_scans", "user_index_scans",
+                   "user_index_entries_read", "user_index_rows_fetched")
 REPORT_GAUGES = ("user_tables", "total_relation_bytes", "client_connections",
                  "granted_database_locks", "waiting_database_locks", "blocked_client_sessions", "user_indexes",
                  "total_index_bytes", "visible_open_transactions",
@@ -223,10 +224,12 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             """)
             granted_locks, waiting_locks = cursor.fetchone()
             cursor.execute("""
-                SELECT count(*), COALESCE(sum(pg_relation_size(indexrelid)), 0)
+                SELECT count(*), COALESCE(sum(pg_relation_size(indexrelid)), 0),
+                       COALESCE(sum(idx_scan), 0), COALESCE(sum(idx_tup_read), 0),
+                       COALESCE(sum(idx_tup_fetch), 0)
                 FROM pg_stat_user_indexes
             """)
-            indexes, index_bytes = cursor.fetchone()
+            indexes, index_bytes, index_scans_total, index_entries, index_rows = cursor.fetchone()
             cursor.execute("SELECT stats_reset FROM pg_stat_database WHERE datname = current_database()")
             reset_at = cursor.fetchone()[0]
             cursor.execute("""
@@ -264,7 +267,9 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             "client_connections": connections, "granted_database_locks": granted_locks,
             "waiting_database_locks": waiting_locks, "blocked_client_sessions": blocked_sessions,
             "user_indexes": indexes,
-            "total_index_bytes": int(index_bytes), "visible_open_transactions": transactions,
+            "total_index_bytes": int(index_bytes), "user_index_scans": int(index_scans_total),
+            "user_index_entries_read": int(index_entries), "user_index_rows_fetched": int(index_rows),
+            "visible_open_transactions": transactions,
             "oldest_visible_transaction_seconds": (float(oldest_transaction_seconds)
                 if oldest_transaction_seconds is not None else None),
             "visible_long_transactions_60s": long_transactions,
