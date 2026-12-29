@@ -74,6 +74,15 @@ def compare_reports(before: object, after: object) -> dict:
                 raise ValueError("invalid report") from None
             status = "continuity_unverified" if key in REPORT_COUNTERS else "ok"
             result[key] = {"status": status, "change": change}
+    ratios = (before.get("database_block_hit_ratio"), after.get("database_block_hit_ratio"))
+    for value in ratios:
+        if value is not None and (type(value) not in (int, float) or not 0 <= value <= 1
+                                  or (type(value) is float and not math.isfinite(value))):
+            raise ValueError("invalid report")
+    result["database_block_hit_ratio"] = {
+        "status": "missing" if any(value is None for value in ratios) else "cumulative_ratio_unverified",
+        "change": None,
+    }
     return result
 
 
