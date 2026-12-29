@@ -27,6 +27,13 @@ REPORT_GAUGES = ("user_tables", "total_relation_bytes", "client_connections",
                  "visible_long_idle_transactions_60s")
 
 
+VISIBILITY_DEPENDENT = frozenset(("client_connections", "active_client_sessions",
+    "inactive_client_sessions", "unknown_client_sessions", "unclassified_database_sessions",
+    "blocked_client_sessions", "visible_open_transactions", "oldest_visible_transaction_seconds",
+    "visible_long_transactions_60s", "visible_long_active_transactions_60s",
+    "visible_long_idle_transactions_60s"))
+
+
 def compare_reports(before: object, after: object) -> dict:
     """Compare known aggregate fields without copying other report content."""
     if not isinstance(before, dict) or not isinstance(after, dict):
@@ -55,6 +62,8 @@ def compare_reports(before: object, after: object) -> dict:
                 raise ValueError("invalid report")
         if previous is None or current is None:
             result[key] = {"status": "missing", "change": None}
+        elif key in VISIBILITY_DEPENDENT:
+            result[key] = {"status": "visibility_unverified", "change": None}
         elif key in REPORT_COUNTERS and (current < previous or reset_changed):
             result[key] = {"status": "reset_or_changed", "change": None}
         else:

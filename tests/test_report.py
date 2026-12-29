@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import psycopg
 
-from dbinsight import report
+from dbinsight import report, compare_reports
 
 
 class LocalPostgresReportTest(unittest.TestCase):
@@ -240,7 +240,11 @@ class LocalPostgresReportTest(unittest.TestCase):
         with psycopg.connect(**args, autocommit=True) as admin:
             admin.execute("CREATE ROLE dbinsight_limited LOGIN")
             try:
+                normal = report(str(self.socket_dir), self.port, "postgres", self.user)
                 result = report(str(self.socket_dir), self.port, "postgres", "dbinsight_limited")
+                comparison = compare_reports(normal, result)
+                self.assertEqual(comparison["client_connections"], {"status": "visibility_unverified", "change": None})
+                self.assertEqual(comparison["inactive_client_sessions"], {"status": "visibility_unverified", "change": None})
                 self.assertGreaterEqual(result["unclassified_database_sessions"], 1)
                 self.assertEqual(result["unknown_client_sessions"], 0)
                 self.assertEqual(result["active_client_sessions"], 0)
