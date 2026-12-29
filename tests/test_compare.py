@@ -59,6 +59,14 @@ class CompareReportsTest(unittest.TestCase):
                 self.assertEqual(compare_reports({}, {field: 0})[field],
                                  {"status": "missing", "change": None})
 
+    def test_row_estimates_are_gauges_and_old_reports_are_missing(self):
+        for field in ("estimated_live_rows", "estimated_dead_rows"):
+            with self.subTest(field=field):
+                self.assertEqual(compare_reports({}, {field: 0})[field]["status"], "missing")
+                self.assertEqual(compare_reports({field: 5}, {field: 2})[field], {"status": "ok", "change": -3})
+                with self.assertRaises(ValueError):
+                    compare_reports({field: 1.5}, {field: 2})
+
     def test_invalid_values_fail(self):
         for value in (True, "secret-value", -1, float("nan")):
             with self.subTest(value=value), self.assertRaises(ValueError):

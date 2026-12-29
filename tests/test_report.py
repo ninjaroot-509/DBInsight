@@ -129,6 +129,30 @@ class LocalPostgresReportTest(unittest.TestCase):
             finally:
                 worker.join()
 
+    def test_estimated_live_and_dead_rows_match_catalog(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args, autocommit=True) as setup:
+            setup.execute("CREATE TABLE row_estimate_proof (value integer) WITH (autovacuum_enabled = false)")
+            try:
+                with psycopg.connect(**args, autocommit=True) as writer:
+                    writer.execute("INSERT INTO row_estimate_proof SELECT generate_series(1, 100)")
+                    writer.execute("DELETE FROM row_estimate_proof WHERE value <= 20")
+                    writer.execute("SELECT pg_stat_force_next_flush()")
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    setup.execute("SELECT pg_stat_clear_snapshot()")
+                    stats = setup.execute("SELECT n_live_tup, n_dead_tup FROM pg_stat_user_tables WHERE relname = 'row_estimate_proof'").fetchone()
+                    if stats and stats[0] >= 80 and stats[1] >= 20:
+                        break
+                    time.sleep(0.05)
+                self.assertGreaterEqual(stats[0], 80)
+                self.assertGreaterEqual(stats[1], 20)
+                expected = setup.execute("SELECT COALESCE(sum(n_live_tup), 0), COALESCE(sum(n_dead_tup), 0) FROM pg_stat_user_tables").fetchone()
+                result = report(str(self.socket_dir), self.port, "postgres", self.user)
+                self.assertEqual((result["estimated_live_rows"], result["estimated_dead_rows"]), expected)
+            finally:
+                setup.execute("DROP TABLE row_estimate_proof")
+
     def test_index_sizes_match_catalog(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         with psycopg.connect(**args) as conn:
