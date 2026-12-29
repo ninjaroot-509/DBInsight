@@ -108,6 +108,27 @@ class LocalPostgresReportTest(unittest.TestCase):
             self.assertGreaterEqual(result["oldest_visible_transaction_seconds"], 0)
             self.assertNotIn("sensitive-transaction-example", json.dumps(result))
 
+    def test_long_transaction_states(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args) as idle, psycopg.connect(**args) as active:
+            idle.execute("SELECT 'private-idle'")
+            worker = threading.Thread(target=lambda: active.execute("SELECT pg_sleep(3)"))
+            worker.start()
+            try:
+                deadline = time.monotonic() + 2
+                while time.monotonic() < deadline:
+                    with patch("dbinsight.LONG_TRANSACTION_SECONDS", 0):
+                        result = report(str(self.socket_dir), self.port, "postgres", self.user)
+                    if result["visible_long_active_transactions_60s"] == 1:
+                        break
+                    time.sleep(0.05)
+                self.assertEqual(result["visible_long_active_transactions_60s"], 1)
+                self.assertEqual(result["visible_long_idle_transactions_60s"], 1)
+                self.assertEqual(result["visible_long_transactions_60s"], 2)
+                self.assertNotIn("private-idle", json.dumps(result))
+            finally:
+                worker.join()
+
     def test_index_sizes_match_catalog(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         with psycopg.connect(**args) as conn:
