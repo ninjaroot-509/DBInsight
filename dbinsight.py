@@ -119,6 +119,57 @@ def summarize_plan(document: object) -> dict:
     return {"plan_nodes": nodes, "max_depth": depth, "scan_counts": scan_counts, **metrics}
 
 
+def compare_plan_summaries(before: object, after: object) -> dict:
+    """Compare only fixed numeric summary fields; never copy arbitrary input."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        raise ValueError("invalid plan summary")
+
+    def difference(first, second, integer):
+        for value in (first, second):
+            if value is not None and (type(value) not in (int, float) or value < 0
+                    or (type(value) is float and not math.isfinite(value))
+                    or (integer and type(value) is not int)):
+                raise ValueError("invalid plan summary")
+        if first is None or second is None:
+            return {"status": "missing", "change": None}
+        try:
+            delta = second - first
+        except OverflowError:
+            raise ValueError("invalid plan summary") from None
+        return {"status": "ok", "change": delta}
+
+    result = {key: difference(before.get(key), after.get(key), key != "estimated_total_cost")
+              for key in ("estimated_total_cost", "estimated_rows")}
+    scan_documents = []
+    for document in (before, after):
+        scans = document.get("scan_counts")
+        if scans is not None and not isinstance(scans, dict):
+            raise ValueError("invalid plan summary")
+        scan_documents.append(scans or {})
+    result["scan_counts"] = {key: difference(scan_documents[0].get(key), scan_documents[1].get(key), True)
+                             for key in (*SCAN_NODE_TYPES.values(), "other")}
+    return result
+
+
+def compare_plans_main() -> None:
+    parser = argparse.ArgumentParser(description="Compare two offline EXPLAIN summaries.")
+    parser.add_argument("before")
+    parser.add_argument("after")
+    args = parser.parse_args()
+    try:
+        documents = []
+        for path in (args.before, args.after):
+            with open(path, "rb") as source:
+                data = source.read(5_000_001)
+            if len(data) > 5_000_000:
+                raise ValueError("invalid plan summary")
+            documents.append(json.loads(data))
+        result = compare_plan_summaries(*documents)
+    except (OSError, UnicodeError, ValueError, RecursionError):
+        parser.exit(2, "Unable to read valid plan summary JSON files.\n")
+    print(json.dumps(result, indent=2))
+
+
 def plan_main() -> None:
     parser = argparse.ArgumentParser(description="Summarize an existing local EXPLAIN JSON file; no SQL is executed.")
     parser.add_argument("plan_file")

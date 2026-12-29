@@ -65,3 +65,5 @@ PYTHONDONTWRITEBYTECODE=1 uv run --locked python -m unittest test_setup.py
 `blocked_client_sessions` compte les connexions clientes de la base courante dont le type d’attente PostgreSQL est `Lock`, hors session du rapport. Il compte des sessions, y compris celles en attente de verrous non associés directement à une base ; il ne révèle ni identifiants ni requêtes. La visibilité dépend des droits PostgreSQL.
 
 Le résumé EXPLAIN contient `scan_counts` : comptes des nœuds Seq Scan, Index Scan, Index Only Scan, Bitmap Heap Scan et Bitmap Index Scan. `other` regroupe tous les autres nœuds, y compris les types absents ou inconnus ; leurs noms ne sont jamais retournés.
+
+`dbinsight-compare-plans avant.json apres.json` compare hors ligne deux résumés produits par `dbinsight-plan` : différences des estimations de coût et de lignes et des comptes de scans connus. Les champs absents sont signalés `missing`, notamment pour les résumés anciens sans `scan_counts` ; les champs inconnus ne sont pas copiés. Les estimations ne sont pas des mesures réelles ni des recommandations. Fichiers limités à 5 Mo chacun.
