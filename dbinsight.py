@@ -17,7 +17,8 @@ REPORT_GAUGES = ("user_tables", "total_relation_bytes", "client_connections",
                  "granted_database_locks", "waiting_database_locks", "user_indexes",
                  "total_index_bytes", "visible_open_transactions",
                  "oldest_visible_transaction_seconds", "slow_query_groups_mean_1s",
-                 "visible_long_transactions_60s")
+                 "visible_long_transactions_60s", "visible_long_active_transactions_60s",
+                 "visible_long_idle_transactions_60s")
 
 
 def compare_reports(before: object, after: object) -> dict:
@@ -165,12 +166,14 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             reset_at = cursor.fetchone()[0]
             cursor.execute("""
                 SELECT count(*), max(extract(epoch FROM (clock_timestamp() - xact_start))),
-                       count(*) FILTER (WHERE clock_timestamp() - xact_start >= %s * interval '1 second')
-                FROM pg_stat_activity
+                       count(*) FILTER (WHERE age >= %s * interval '1 second'),
+                       count(*) FILTER (WHERE age >= %s * interval '1 second' AND state = 'active'),
+                       count(*) FILTER (WHERE age >= %s * interval '1 second' AND state = 'idle in transaction')
+                FROM (SELECT *, clock_timestamp() - xact_start AS age FROM pg_stat_activity) activity
                 WHERE datname = current_database() AND backend_type = 'client backend'
                   AND pid <> pg_backend_pid() AND xact_start IS NOT NULL
-            """, (LONG_TRANSACTION_SECONDS,))
-            transactions, oldest_transaction_seconds, long_transactions = cursor.fetchone()
+            """, (LONG_TRANSACTION_SECONDS,) * 3)
+            transactions, oldest_transaction_seconds, long_transactions, long_active, long_idle = cursor.fetchone()
             cursor.execute("""
                 SELECT n.nspname FROM pg_extension e
                 JOIN pg_namespace n ON n.oid = e.extnamespace
@@ -197,6 +200,8 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             "oldest_visible_transaction_seconds": (float(oldest_transaction_seconds)
                 if oldest_transaction_seconds is not None else None),
             "visible_long_transactions_60s": long_transactions,
+            "visible_long_active_transactions_60s": long_active,
+            "visible_long_idle_transactions_60s": long_idle,
             "slow_query_groups_mean_1s": slow_query_groups,
             "stats_reset": reset_at.isoformat() if reset_at is not None else None}
 

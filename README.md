@@ -59,3 +59,5 @@ PYTHONDONTWRITEBYTECODE=1 uv run --locked python -m unittest test_setup.py
 ```
 
 `visible_long_transactions_60s` compte les transactions clientes visibles âgées d’au moins 60 secondes dans la base courante, hors session du rapport. Les mêmes limites de visibilité s’appliquent ; ce seuil est une mesure, pas une recommandation.
+
+`visible_long_active_transactions_60s` et `visible_long_idle_transactions_60s` distinguent les états PostgreSQL `active` et `idle in transaction` parmi ces transactions. Les autres états, notamment `idle in transaction (aborted)`, ne sont inclus dans aucun des deux sous-comptes. Les limites de visibilité sont identiques.
