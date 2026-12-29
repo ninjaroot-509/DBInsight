@@ -10,11 +10,14 @@ import psycopg
 from psycopg import sql
 
 
+LONG_TRANSACTION_SECONDS = 60
+
 REPORT_COUNTERS = ("sequential_scans", "index_scans")
 REPORT_GAUGES = ("user_tables", "total_relation_bytes", "client_connections",
                  "granted_database_locks", "waiting_database_locks", "user_indexes",
                  "total_index_bytes", "visible_open_transactions",
-                 "oldest_visible_transaction_seconds", "slow_query_groups_mean_1s")
+                 "oldest_visible_transaction_seconds", "slow_query_groups_mean_1s",
+                 "visible_long_transactions_60s")
 
 
 def compare_reports(before: object, after: object) -> dict:
@@ -161,12 +164,13 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             cursor.execute("SELECT stats_reset FROM pg_stat_database WHERE datname = current_database()")
             reset_at = cursor.fetchone()[0]
             cursor.execute("""
-                SELECT count(*), max(extract(epoch FROM (clock_timestamp() - xact_start)))
+                SELECT count(*), max(extract(epoch FROM (clock_timestamp() - xact_start))),
+                       count(*) FILTER (WHERE clock_timestamp() - xact_start >= %s * interval '1 second')
                 FROM pg_stat_activity
                 WHERE datname = current_database() AND backend_type = 'client backend'
                   AND pid <> pg_backend_pid() AND xact_start IS NOT NULL
-            """)
-            transactions, oldest_transaction_seconds = cursor.fetchone()
+            """, (LONG_TRANSACTION_SECONDS,))
+            transactions, oldest_transaction_seconds, long_transactions = cursor.fetchone()
             cursor.execute("""
                 SELECT n.nspname FROM pg_extension e
                 JOIN pg_namespace n ON n.oid = e.extnamespace
@@ -192,6 +196,7 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             "total_index_bytes": int(index_bytes), "visible_open_transactions": transactions,
             "oldest_visible_transaction_seconds": (float(oldest_transaction_seconds)
                 if oldest_transaction_seconds is not None else None),
+            "visible_long_transactions_60s": long_transactions,
             "slow_query_groups_mean_1s": slow_query_groups,
             "stats_reset": reset_at.isoformat() if reset_at is not None else None}
 

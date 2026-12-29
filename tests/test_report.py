@@ -93,10 +93,18 @@ class LocalPostgresReportTest(unittest.TestCase):
         empty = report(str(self.socket_dir), self.port, "postgres", self.user)
         self.assertEqual(empty["visible_open_transactions"], 0)
         self.assertIsNone(empty["oldest_visible_transaction_seconds"])
+        self.assertEqual(empty["visible_long_transactions_60s"], 0)
+        from unittest.mock import patch
+        with patch("dbinsight.LONG_TRANSACTION_SECONDS", 0):
+            self.assertEqual(report(str(self.socket_dir), self.port, "postgres", self.user)["visible_long_transactions_60s"], 0)
         with psycopg.connect(**args) as conn:
             conn.execute("SELECT 'sensitive-transaction-example'")
             result = report(str(self.socket_dir), self.port, "postgres", self.user)
             self.assertEqual(result["visible_open_transactions"], 1)
+            self.assertEqual(result["visible_long_transactions_60s"], 0)
+            conn.execute("SELECT pg_sleep(0.1)")
+            with patch("dbinsight.LONG_TRANSACTION_SECONDS", 0):
+                self.assertEqual(report(str(self.socket_dir), self.port, "postgres", self.user)["visible_long_transactions_60s"], 1)
             self.assertGreaterEqual(result["oldest_visible_transaction_seconds"], 0)
             self.assertNotIn("sensitive-transaction-example", json.dumps(result))
 
