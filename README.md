@@ -57,3 +57,5 @@ Pour exécuter aussi le test fonctionnel, PostgreSQL (y compris `pg_config`, `in
 PYTHONDONTWRITEBYTECODE=1 uv run --locked python -m unittest discover -s tests -v
 PYTHONDONTWRITEBYTECODE=1 uv run --locked python -m unittest test_setup.py
 ```
+
+`visible_long_transactions_60s` compte les transactions clientes visibles âgées d’au moins 60 secondes dans la base courante, hors session du rapport. Les mêmes limites de visibilité s’appliquent ; ce seuil est une mesure, pas une recommandation.
