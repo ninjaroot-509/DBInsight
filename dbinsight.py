@@ -11,6 +11,14 @@ from psycopg import sql
 
 
 LONG_TRANSACTION_SECONDS = 60
+ABORTED_STATE_SECONDS = 60
+ABORTED_STATE_QUERY = """
+    SELECT count(*) FROM pg_stat_activity
+    WHERE datname = current_database() AND backend_type = 'client backend'
+      AND pid <> pg_backend_pid() AND state = 'idle in transaction (aborted)'
+      AND state_change IS NOT NULL
+      AND clock_timestamp() - state_change >= %s * interval '1 second'
+"""
 SCAN_NODE_TYPES = {"Seq Scan": "seq_scan", "Index Scan": "index_scan",
                    "Index Only Scan": "index_only_scan", "Bitmap Heap Scan": "bitmap_heap_scan",
                    "Bitmap Index Scan": "bitmap_index_scan"}
@@ -25,14 +33,14 @@ REPORT_GAUGES = ("user_tables", "total_relation_bytes", "estimated_live_rows", "
                  "total_index_bytes", "visible_open_transactions",
                  "oldest_visible_transaction_seconds", "slow_query_groups_mean_1s",
                  "visible_long_transactions_60s", "visible_long_active_transactions_60s",
-                 "visible_long_idle_transactions_60s")
+                 "visible_long_idle_transactions_60s", "visible_aborted_state_sessions_60s")
 
 
 VISIBILITY_DEPENDENT = frozenset(("client_connections", "active_client_sessions",
     "inactive_client_sessions", "unknown_client_sessions", "unclassified_database_sessions",
     "blocked_client_sessions", "visible_open_transactions", "oldest_visible_transaction_seconds",
     "visible_long_transactions_60s", "visible_long_active_transactions_60s",
-    "visible_long_idle_transactions_60s"))
+    "visible_long_idle_transactions_60s", "visible_aborted_state_sessions_60s"))
 
 
 def compare_reports(before: object, after: object) -> dict:
@@ -252,6 +260,8 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
                   AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
             """)
             blocked_sessions = cursor.fetchone()[0]
+            cursor.execute(ABORTED_STATE_QUERY, (ABORTED_STATE_SECONDS,))
+            aborted_state_sessions = cursor.fetchone()[0]
             cursor.execute("""
                 SELECT count(*) FILTER (WHERE granted),
                        count(*) FILTER (WHERE NOT granted)
@@ -306,6 +316,7 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             "unclassified_database_sessions": unclassified_sessions,
             "granted_database_locks": granted_locks,
             "waiting_database_locks": waiting_locks, "blocked_client_sessions": blocked_sessions,
+            "visible_aborted_state_sessions_60s": aborted_state_sessions,
             "user_indexes": indexes,
             "total_index_bytes": int(index_bytes), "user_index_scans": int(index_scans_total),
             "user_index_entries_read": int(index_entries), "user_index_rows_fetched": int(index_rows),

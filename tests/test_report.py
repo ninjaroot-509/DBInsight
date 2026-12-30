@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import psycopg
 
-from dbinsight import report, compare_reports, block_hit_ratio
+from dbinsight import report, compare_reports, block_hit_ratio, ABORTED_STATE_QUERY
 
 
 class LocalPostgresReportTest(unittest.TestCase):
@@ -149,6 +149,27 @@ class LocalPostgresReportTest(unittest.TestCase):
                 self.assertNotIn("private-idle", json.dumps(result))
             finally:
                 worker.join()
+
+    def test_aborted_state_duration(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args) as conn:
+            with self.assertRaises(psycopg.errors.DivisionByZero):
+                conn.execute("SELECT 1 / 0 /* private-aborted */")
+            self.assertEqual(report(str(self.socket_dir), self.port, "postgres", self.user)["visible_aborted_state_sessions_60s"], 0)
+            with patch("dbinsight.ABORTED_STATE_SECONDS", 0):
+                result = report(str(self.socket_dir), self.port, "postgres", self.user)
+            self.assertEqual(result["visible_aborted_state_sessions_60s"], 1)
+            self.assertNotIn("private-aborted", json.dumps(result))
+            conn.rollback()
+
+        with psycopg.connect(**args) as observer:
+            fixture = """WITH pg_stat_activity(datname, backend_type, pid, state, state_change) AS (
+                VALUES (current_database(), 'client backend', pg_backend_pid(), 'idle in transaction (aborted)', now() - interval '120 seconds'),
+                       (current_database(), 'client backend', pg_backend_pid() + 1, 'idle in transaction (aborted)', NULL::timestamptz),
+                       (current_database(), 'client backend', pg_backend_pid() + 2, 'idle in transaction (aborted)', now() - interval '59 seconds'),
+                       (current_database(), 'client backend', pg_backend_pid() + 3, 'idle in transaction (aborted)', now() - interval '61 seconds')
+            ) """
+            self.assertEqual(observer.execute(fixture + ABORTED_STATE_QUERY, (60,)).fetchone()[0], 1)
 
     def test_estimated_live_and_dead_rows_match_catalog(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
