@@ -1,6 +1,6 @@
 # DBInsight
 
-Projet en préparation sous licence MIT. Le MVP reste à implémenter.
+Projet sous licence MIT en cours de développement. Une première version du MVP fournit un rapport PostgreSQL local en lecture seule et des outils de résumé et de comparaison hors ligne. Le reste du plan de travail demeure à réaliser.
 
 ## Plan de travail
 
