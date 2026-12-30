@@ -75,7 +75,7 @@ class CompareReportsTest(unittest.TestCase):
                 self.assertEqual(compare_reports({field: 2}, {field: 10})[field]["status"], "continuity_unverified")
 
     def test_database_cumulative_counters(self):
-        for field in ("database_temp_files", "database_temp_bytes", "database_deadlocks", "database_recovery_conflicts",
+        for field in ("database_temp_files", "database_temp_bytes", "database_deadlocks", "database_recovery_conflicts", "database_checksum_failures",
                       "database_transactions_committed", "database_transactions_rolled_back"):
             with self.subTest(field=field):
                 self.assertEqual(compare_reports({}, {field: 0})[field], {"status": "missing", "change": None})
