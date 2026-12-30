@@ -25,7 +25,7 @@ SCAN_NODE_TYPES = {"Seq Scan": "seq_scan", "Index Scan": "index_scan",
 
 REPORT_COUNTERS = ("sequential_scans", "index_scans", "user_index_scans",
                    "user_index_entries_read", "user_index_rows_fetched",
-                   "database_blocks_read", "database_blocks_hit")
+                   "database_blocks_read", "database_blocks_hit", "database_temp_files", "database_temp_bytes")
 REPORT_GAUGES = ("user_tables", "total_relation_bytes", "estimated_live_rows", "estimated_dead_rows", "client_connections",
                  "granted_database_locks", "waiting_database_locks", "blocked_client_sessions", "user_indexes",
                  "active_client_sessions", "inactive_client_sessions", "unknown_client_sessions",
@@ -276,8 +276,8 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
                 FROM pg_stat_user_indexes
             """)
             indexes, index_bytes, index_scans_total, index_entries, index_rows = cursor.fetchone()
-            cursor.execute("SELECT stats_reset, blks_read, blks_hit FROM pg_stat_database WHERE datname = current_database()")
-            reset_at, blocks_read, blocks_hit = cursor.fetchone()
+            cursor.execute("SELECT stats_reset, blks_read, blks_hit, temp_files, temp_bytes FROM pg_stat_database WHERE datname = current_database()")
+            reset_at, blocks_read, blocks_hit, temp_files, temp_bytes = cursor.fetchone()
             cursor.execute("""
                 SELECT count(*), max(extract(epoch FROM (clock_timestamp() - xact_start))),
                        count(*) FILTER (WHERE age >= %s * interval '1 second'),
@@ -328,6 +328,7 @@ def report(socket_dir: str, port: int, dbname: str, user: str) -> dict:
             "visible_long_idle_transactions_60s": long_idle,
             "slow_query_groups_mean_1s": slow_query_groups,
             "database_blocks_read": blocks_read, "database_blocks_hit": blocks_hit,
+            "database_temp_files": temp_files, "database_temp_bytes": temp_bytes,
             "database_block_hit_ratio": block_hit_ratio(blocks_read, blocks_hit),
             "stats_reset": reset_at.isoformat() if reset_at is not None else None}
 

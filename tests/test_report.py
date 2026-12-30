@@ -76,6 +76,13 @@ class LocalPostgresReportTest(unittest.TestCase):
         self.assertEqual(block_hit_ratio(1, 0), 0.0)
         self.assertEqual(block_hit_ratio(0, 1), 1.0)
 
+    def test_database_temporary_file_statistics_match_catalog(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args, autocommit=True) as conn:
+            expected = conn.execute("SELECT temp_files, temp_bytes FROM pg_stat_database WHERE datname = current_database()").fetchone()
+        result = report(str(self.socket_dir), self.port, "postgres", self.user)
+        self.assertEqual((result["database_temp_files"], result["database_temp_bytes"]), expected)
+
     def test_reports_database_statistics_reset_time(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         with psycopg.connect(**args, autocommit=True) as conn:
