@@ -363,3 +363,30 @@ class LocalPostgresReportTest(unittest.TestCase):
         with patch.dict(os.environ, {"PGHOSTADDR": "127.0.0.1"}):
             with self.assertRaises(ValueError):
                 report(str(self.socket_dir), self.port, "postgres", self.user)
+
+
+class ChecksumConfigurationTest(unittest.TestCase):
+    def test_checksum_disabled_and_enabled(self):
+        bindir = Path(subprocess.check_output(["pg_config", "--bindir"], text=True).strip())
+        user = getpass.getuser()
+        with tempfile.TemporaryDirectory(prefix=".dbinsight-checksum-", dir=".") as directory, \
+             tempfile.TemporaryDirectory(prefix="dbi-checksum-", dir="/tmp") as socket_dir:
+            data = Path(directory).resolve() / "data"
+            log = Path(directory).resolve() / "postgres.log"
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+            subprocess.run([str(bindir / "initdb"), "--data-checksums", "-D", str(data), "-A", "trust", "-U", user],
+                           check=True, stdout=subprocess.DEVNULL)
+            for enabled in (False, True):
+                subprocess.run([str(bindir / "pg_checksums"), "--enable" if enabled else "--disable",
+                                "-D", str(data)], check=True, stdout=subprocess.DEVNULL)
+                subprocess.run([str(bindir / "pg_ctl"), "-D", str(data), "-l", str(log), "-o",
+                                f"-F -k {socket_dir} -p {port} -c listen_addresses=''", "-w", "start"],
+                               check=True, stdout=subprocess.DEVNULL)
+                try:
+                    result = report(socket_dir, port, "postgres", user)
+                    self.assertEqual(result["database_checksum_failures"], 0 if enabled else None)
+                finally:
+                    subprocess.run([str(bindir / "pg_ctl"), "-D", str(data), "-m", "fast", "-w", "stop"],
+                                   check=True, stdout=subprocess.DEVNULL)
