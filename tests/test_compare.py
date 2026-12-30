@@ -74,16 +74,17 @@ class CompareReportsTest(unittest.TestCase):
                 self.assertEqual(compare_reports({field: 10}, {field: 2})[field]["status"], "reset_or_changed")
                 self.assertEqual(compare_reports({field: 2}, {field: 10})[field]["status"], "continuity_unverified")
 
-    def test_temporary_file_counters(self):
-        for field in ("database_temp_files", "database_temp_bytes"):
+    def test_database_cumulative_counters(self):
+        for field in ("database_temp_files", "database_temp_bytes", "database_deadlocks"):
             with self.subTest(field=field):
                 self.assertEqual(compare_reports({}, {field: 0})[field], {"status": "missing", "change": None})
                 self.assertEqual(compare_reports({field: 3}, {field: 0})[field]["status"], "reset_or_changed")
                 self.assertEqual(compare_reports({field: 0}, {field: 3})[field], {"status": "continuity_unverified", "change": 3})
                 self.assertEqual(compare_reports({field: 1, "stats_reset": "2026-01-01T00:00:00+00:00"},
                                                  {field: 4, "stats_reset": "2026-01-02T00:00:00+00:00"})[field]["status"], "reset_or_changed")
-                with self.assertRaises(ValueError):
-                    compare_reports({field: 1.5}, {field: 0})
+                for invalid in (1.5, -1, True, "invalid"):
+                    with self.assertRaises(ValueError):
+                        compare_reports({field: invalid}, {field: 0})
 
     def test_database_block_ratio_and_reset_are_distinct(self):
         old = {"database_blocks_read": 10, "database_blocks_hit": 0,

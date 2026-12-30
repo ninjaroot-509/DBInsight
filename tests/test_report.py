@@ -83,6 +83,12 @@ class LocalPostgresReportTest(unittest.TestCase):
         result = report(str(self.socket_dir), self.port, "postgres", self.user)
         self.assertEqual((result["database_temp_files"], result["database_temp_bytes"]), expected)
 
+    def test_database_deadlocks_match_catalog(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args, autocommit=True) as conn:
+            expected = conn.execute("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()").fetchone()[0]
+        self.assertEqual(report(str(self.socket_dir), self.port, "postgres", self.user)["database_deadlocks"], expected)
+
     def test_reports_database_statistics_reset_time(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         with psycopg.connect(**args, autocommit=True) as conn:
