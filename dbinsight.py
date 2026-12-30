@@ -126,12 +126,31 @@ def summarize_plan(document: object) -> dict:
     depth = 0
     scan_counts = {name: 0 for name in SCAN_NODE_TYPES.values()}
     scan_counts["other"] = 0
+    disk_sorts = 0
+    disk_sort_kb = 0
+    sort_types_complete = True
+    disk_sizes_complete = True
     while stack:
         node, level = stack.pop()
         if not isinstance(node, dict) or level > 100 or nodes >= 10000:
             raise ValueError("invalid EXPLAIN JSON")
         nodes += 1
         node_type = node.get("Node Type")
+        if node_type == "Sort":
+            space_type = node.get("Sort Space Type")
+            space_used = node.get("Sort Space Used")
+            if space_type is not None and not isinstance(space_type, str):
+                raise ValueError("invalid EXPLAIN JSON")
+            if space_used is not None and (type(space_used) is not int or space_used < 0):
+                raise ValueError("invalid EXPLAIN JSON")
+            if space_type == "Disk":
+                disk_sorts += 1
+                if space_used is None:
+                    disk_sizes_complete = False
+                else:
+                    disk_sort_kb += space_used
+            elif space_type != "Memory":
+                sort_types_complete = False
         category = SCAN_NODE_TYPES.get(node_type, "other") if isinstance(node_type, str) else "other"
         scan_counts[category] += 1
         depth = max(depth, level)
@@ -147,7 +166,10 @@ def summarize_plan(document: object) -> dict:
                                   or (key == "Plan Rows" and type(value) is not int)):
             raise ValueError("invalid EXPLAIN JSON")
         metrics[label] = value
-    return {"plan_nodes": nodes, "max_depth": depth, "scan_counts": scan_counts, **metrics}
+    return {"plan_nodes": nodes, "max_depth": depth, "scan_counts": scan_counts,
+            "disk_sort_nodes": disk_sorts if sort_types_complete else None,
+            "disk_sort_space_kb": disk_sort_kb if sort_types_complete and disk_sizes_complete else None,
+            **metrics}
 
 
 def compare_plan_summaries(before: object, after: object) -> dict:
