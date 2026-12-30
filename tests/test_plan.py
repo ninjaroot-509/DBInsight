@@ -48,6 +48,27 @@ class PlanSummaryTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 summarize_plan([{"Plan": {"Plan Rows": value}}])
 
+    def test_disk_sorts_nested_missing_and_workers(self):
+        plan = [{"Plan": {"Node Type": "Sort", "Sort Space Type": "Disk", "Sort Space Used": 32,
+                          "Workers": [{"Sort Space Type": "Disk", "Sort Space Used": 999}],
+                          "Plans": [{"Node Type": "Sort", "Sort Space Type": "Memory", "Sort Space Used": 8},
+                                    {"Node Type": "Sort", "Sort Space Type": "Disk", "Sort Space Used": 12}],
+                          "Filter": "secret-sql"}}]
+        summary = summarize_plan(plan)
+        self.assertEqual(summary["disk_sort_nodes"], 2)
+        self.assertEqual(summary["disk_sort_space_kb"], 44)
+        self.assertNotIn("secret-sql", json.dumps(summary))
+        self.assertEqual(summarize_plan([{"Plan": {"Node Type": "Seq Scan"}}])["disk_sort_space_kb"], 0)
+        unknown = summarize_plan([{"Plan": {"Node Type": "Sort"}}])
+        self.assertIsNone(unknown["disk_sort_nodes"])
+        self.assertIsNone(unknown["disk_sort_space_kb"])
+        missing_size = summarize_plan([{"Plan": {"Node Type": "Sort", "Sort Space Type": "Disk"}}])
+        self.assertEqual(missing_size["disk_sort_nodes"], 1)
+        self.assertIsNone(missing_size["disk_sort_space_kb"])
+        for invalid in (-1, 1.5, True, "secret"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                summarize_plan([{"Plan": {"Node Type": "Sort", "Sort Space Type": "Disk", "Sort Space Used": invalid}}])
+
     def test_compare_summaries_and_legacy_fields(self):
         before = {"estimated_total_cost": 4.5, "estimated_rows": 10,
                   "scan_counts": {"seq_scan": 1, "other": 0, "secret-name": 3}, "sql": "private-query"}
