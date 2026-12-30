@@ -75,6 +75,19 @@ class PlanSummaryTest(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout)["estimated_rows"]["change"], 3)
             self.assertNotIn("private-query", result.stdout)
 
+    def test_compare_structure_changes_missing_and_invalid(self):
+        before = {"plan_nodes": 5, "max_depth": 3, "sql": "secret-query"}
+        after = {"plan_nodes": 2, "max_depth": 3}
+        result = compare_plan_summaries(before, after)
+        self.assertEqual(result["plan_nodes"], {"status": "ok", "change": -3})
+        self.assertEqual(result["max_depth"], {"status": "ok", "change": 0})
+        self.assertNotIn("secret-query", json.dumps(result))
+        for key in ("plan_nodes", "max_depth"):
+            self.assertEqual(compare_plan_summaries({}, after)[key], {"status": "missing", "change": None})
+            for value in (-1, 1.5, True, "secret", float("nan")):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    compare_plan_summaries({key: value}, after)
+
     def test_cli_errors_do_not_echo_sensitive_input(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "plan.json"
