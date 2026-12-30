@@ -86,6 +86,21 @@ class PlanSummaryTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 compare_plan_summaries({"estimated_rows": invalid}, after)
 
+    def test_compare_disk_sorts_and_unknown_values(self):
+        before = {"disk_sort_nodes": 2, "disk_sort_space_kb": 40, "sql": "private-query"}
+        after = {"disk_sort_nodes": 3, "disk_sort_space_kb": 10}
+        result = compare_plan_summaries(before, after)
+        self.assertEqual(result["disk_sort_nodes"], {"status": "ok", "change": 1})
+        self.assertEqual(result["disk_sort_space_kb"], {"status": "ok", "change": -30})
+        self.assertNotIn("private-query", json.dumps(result))
+        for key in ("disk_sort_nodes", "disk_sort_space_kb"):
+            for old, new in (({}, after), (before, {}), ({key: None}, after), (before, {key: None})):
+                self.assertEqual(compare_plan_summaries(old, new)[key], {"status": "missing", "change": None})
+            self.assertEqual(compare_plan_summaries({key: 0}, {key: 0})[key], {"status": "ok", "change": 0})
+            for value in (-1, 1.5, True, "secret"):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    compare_plan_summaries({key: value}, after)
+
     def test_compare_plans_cli(self):
         with tempfile.TemporaryDirectory() as directory:
             before, after = Path(directory) / "before.json", Path(directory) / "after.json"
