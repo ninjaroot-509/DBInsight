@@ -22,7 +22,7 @@ class CompareReportsTest(unittest.TestCase):
 
     def test_new_gauges_distinguish_missing_and_zero(self):
         fields = ("visible_long_transactions_60s", "visible_long_active_transactions_60s",
-                  "visible_long_idle_transactions_60s", "blocked_client_sessions")
+                  "visible_long_idle_transactions_60s", "blocked_client_sessions", "visible_aborted_state_sessions_60s")
         old_report = {"user_tables": 1}
         zeros = {field: 0 for field in fields}
         increased = {field: 2 for field in fields}

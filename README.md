@@ -62,6 +62,8 @@ PYTHONDONTWRITEBYTECODE=1 uv run --locked python -m unittest test_setup.py
 
 `visible_long_active_transactions_60s` et `visible_long_idle_transactions_60s` distinguent les états PostgreSQL `active` et `idle in transaction` parmi ces transactions. Les autres états, notamment `idle in transaction (aborted)`, ne sont inclus dans aucun des deux sous-comptes. Les limites de visibilité sont identiques.
 
+`visible_aborted_state_sessions_60s` compte les autres sessions clientes visibles de la base courante dans l’état `idle in transaction (aborted)` depuis au moins 60 secondes, selon `state_change`. Il s’agit de la durée dans cet état, et non de l’âge de la transaction ; les sessions sans horodatage visible sont exclues. La comparaison indique `visibility_unverified`, ou `missing` pour un ancien rapport sans ce champ.
+
 `blocked_client_sessions` compte les connexions clientes de la base courante dont le type d’attente PostgreSQL est `Lock`, hors session du rapport. Il compte des sessions, y compris celles en attente de verrous non associés directement à une base ; il ne révèle ni identifiants ni requêtes. La visibilité dépend des droits PostgreSQL.
 
 Le résumé EXPLAIN contient `scan_counts` : comptes des nœuds Seq Scan, Index Scan, Index Only Scan, Bitmap Heap Scan et Bitmap Index Scan. `other` regroupe tous les autres nœuds, y compris les types absents ou inconnus ; leurs noms ne sont jamais retournés.
