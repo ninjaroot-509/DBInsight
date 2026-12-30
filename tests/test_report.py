@@ -89,6 +89,12 @@ class LocalPostgresReportTest(unittest.TestCase):
             expected = conn.execute("SELECT checksum_failures FROM pg_stat_database WHERE datname = current_database()").fetchone()[0]
         self.assertEqual(report(str(self.socket_dir), self.port, "postgres", self.user)["database_checksum_failures"], expected)
 
+    def test_database_recovery_conflicts_match_catalog(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args, autocommit=True) as conn:
+            expected = conn.execute("SELECT conflicts FROM pg_stat_database WHERE datname = current_database()").fetchone()[0]
+        self.assertEqual(report(str(self.socket_dir), self.port, "postgres", self.user)["database_recovery_conflicts"], expected)
+
     def test_database_deadlocks_match_catalog(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         with psycopg.connect(**args, autocommit=True) as conn:
