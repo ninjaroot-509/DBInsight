@@ -89,6 +89,18 @@ class LocalPostgresReportTest(unittest.TestCase):
             expected = conn.execute("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()").fetchone()[0]
         self.assertEqual(report(str(self.socket_dir), self.port, "postgres", self.user)["database_deadlocks"], expected)
 
+    def test_database_transaction_counts_match_catalog(self):
+        args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
+        with psycopg.connect(**args) as transaction:
+            transaction.execute("SELECT 1")
+            transaction.rollback()
+        with psycopg.connect(**args, autocommit=True) as conn:
+            conn.execute("SELECT pg_stat_force_next_flush()")
+            before = conn.execute("SELECT xact_commit, xact_rollback FROM pg_stat_database WHERE datname = current_database()").fetchone()
+        result = report(str(self.socket_dir), self.port, "postgres", self.user)
+        self.assertGreaterEqual(result["database_transactions_committed"], before[0])
+        self.assertGreaterEqual(result["database_transactions_rolled_back"], before[1])
+
     def test_reports_database_statistics_reset_time(self):
         args = dict(host=str(self.socket_dir), port=self.port, dbname="postgres", user=self.user)
         with psycopg.connect(**args, autocommit=True) as conn:
