@@ -192,7 +192,8 @@ def compare_plan_summaries(before: object, after: object) -> dict:
         return {"status": "ok", "change": delta}
 
     result = {key: difference(before.get(key), after.get(key), key != "estimated_total_cost")
-              for key in ("estimated_total_cost", "estimated_rows", "plan_nodes", "max_depth")}
+              for key in ("estimated_total_cost", "estimated_rows", "plan_nodes", "max_depth",
+                          "disk_sort_nodes", "disk_sort_space_kb")}
     scan_documents = []
     for document in (before, after):
         scans = document.get("scan_counts")
